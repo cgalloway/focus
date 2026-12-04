@@ -42,10 +42,19 @@ same plain `click` handler on a native `<button>`. Session rows keep
 
 To add tasks without the UI, open `focus://add?ids=<todoistId>,<todoistId>`
 (order preserved; ids already in the session are skipped) or
-`POST http://127.0.0.1:47321/add?ids=<todoistId>,<todoistId>`.
-`focus://session` copies `{"tasks":[{"id","content"}]}` to the clipboard.
-`GET http://127.0.0.1:47321/session` returns the same JSON. If 47321 is taken,
-Focus writes the URL it bound to `automation.json` in its user-data folder.
+`POST http://127.0.0.1:47321/add` with `{"ids":["…"]}`.
+To load by task name instead, call
+`GET http://127.0.0.1:47321/add?q=<text>|<text>|…` or
+`POST http://127.0.0.1:47321/add` with `{"q":["…"]}`. Each query is a
+case-insensitive substring match on task content; today and overdue tasks win
+when they uniquely match, already-queued tasks are skipped, and multiple
+equally good hits are returned under `ambiguous` instead of being added.
+`GET /remove?ids=…`, `GET /clear`, and `GET /reorder?ids=…` (full new order)
+reshape the session the same way. Every `tasks` payload includes each task’s
+Todoist duration in `minutes` (or `null`) and a `totalMinutes` sum.
+`focus://session` copies that JSON to the clipboard, and
+`GET http://127.0.0.1:47321/session` returns it. If 47321 is taken, Focus
+writes the URL it bound to `automation.json` in its user-data folder.
 The day-rollover **Load today** / **Keep as is** prompt is a non-modal pill
 that accessibility can dismiss; it does not block the picker.
 

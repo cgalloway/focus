@@ -1,7 +1,12 @@
 /* Loopback automation API for Focus.
- * GET  /session            -> { tasks: [{ id, content }] }
- * GET  /add?ids=1,2        -> add those Todoist ids, skip ones already in the session
- * POST /add                -> same, body {"ids":["1","2"]} or ids=1,2
+ * GET  /session                 -> { tasks: [{ id, content, minutes }], totalMinutes }
+ * GET  /add?ids=1,2             -> add those Todoist ids, skip ones already in the session
+ * POST /add                     -> same, body {"ids":["1","2"]} or ids=1,2
+ * GET  /add?q=text|text         -> add by content match (see below)
+ * POST /add                     -> same, body {"q":["text","text"]} or q=text|text
+ * GET  /remove?ids=1,2          -> drop those ids from the session
+ * GET  /clear                   -> empty the session
+ * GET  /reorder?ids=3,1,2       -> set the full session order
  * Only 127.0.0.1 is accepted. The default port is 47321.
  */
 const http = require('http');
@@ -15,6 +20,11 @@ function isLoopback(address) {
 function parseIds(value) {
   if (Array.isArray(value)) return value.map(id => String(id).trim()).filter(Boolean);
   return String(value || '').split(',').map(id => id.trim()).filter(Boolean);
+}
+
+function parseQueries(value) {
+  if (Array.isArray(value)) return value.map(q => String(q)).filter(q => String(q).trim());
+  return String(value || '').split('|').map(q => q.trim()).filter(Boolean);
 }
 
 function readBody(req, limit = 65536) {
@@ -46,22 +56,49 @@ function send(res, status, body) {
   res.end(json);
 }
 
-async function idsFromRequest(req, url) {
+function withTotals(snapshot) {
+  if (snapshot && Array.isArray(snapshot.tasks)) return snapshot;
+  const tasks = Array.isArray(snapshot) ? snapshot : [];
+  const totalMinutes = tasks.reduce((sum, task) => sum + (Number(task.minutes) || 0), 0);
+  return { tasks, totalMinutes };
+}
+
+async function addPayloadFromRequest(req, url) {
   let ids = parseIds(url.searchParams.get('ids'));
-  if (req.method === 'POST' && !ids.length) {
+  let queries = parseQueries(url.searchParams.get('q'));
+  if (req.method === 'POST' && !ids.length && !queries.length) {
     const raw = (await readBody(req)).trim();
-    if (!raw) return [];
+    if (!raw) return { type: 'ids', ids: [] };
     if (raw.startsWith('{')) {
       const json = JSON.parse(raw);
       ids = parseIds(json.ids);
+      queries = parseQueries(json.q);
     } else {
-      ids = parseIds(new URLSearchParams(raw).get('ids') || raw);
+      const form = new URLSearchParams(raw);
+      ids = parseIds(form.get('ids'));
+      queries = parseQueries(form.get('q') || (!form.has('ids') ? raw : ''));
     }
   }
-  return ids;
+  // Prefer ids when both are present so existing /add?ids= callers stay stable.
+  if (ids.length) return { type: 'ids', ids };
+  if (queries.length) return { type: 'q', queries };
+  return { type: 'ids', ids: [] };
 }
 
-async function handleAutomationRequest(req, res, { addTasks, sessionSnapshot }) {
+async function idsFromRequest(req, url) {
+  const payload = await addPayloadFromRequest(req, url);
+  return payload.type === 'ids' ? payload.ids : [];
+}
+
+async function handleAutomationRequest(req, res, handlers) {
+  const {
+    addTasks,
+    addTasksByQuery,
+    removeTasks,
+    clearSession,
+    reorderSession,
+    sessionSnapshot
+  } = handlers;
   if (!isLoopback(req.socket.remoteAddress)) {
     send(res, 403, { error: 'This endpoint only accepts loopback connections.' });
     return;
@@ -72,13 +109,46 @@ async function handleAutomationRequest(req, res, { addTasks, sessionSnapshot }) 
   const path = url.pathname.replace(/\/+$/, '') || '/';
   try {
     if (req.method === 'GET' && path === '/session') {
-      send(res, 200, { tasks: await sessionSnapshot() });
+      send(res, 200, withTotals(await sessionSnapshot()));
       return;
     }
     if ((req.method === 'GET' || req.method === 'POST') && path === '/add') {
-      const ids = await idsFromRequest(req, url);
-      const added = await addTasks(ids);
-      send(res, 200, { added, tasks: await sessionSnapshot() });
+      const payload = await addPayloadFromRequest(req, url);
+      if (payload.type === 'q') {
+        if (typeof addTasksByQuery !== 'function') throw new Error('Name-based adds are unavailable.');
+        const result = await addTasksByQuery(payload.queries);
+        const session = withTotals(result && result.tasks ? result : await sessionSnapshot());
+        send(res, 200, {
+          added: result.added || [],
+          notFound: result.notFound || [],
+          ambiguous: result.ambiguous || [],
+          tasks: session.tasks,
+          totalMinutes: session.totalMinutes
+        });
+        return;
+      }
+      const added = await addTasks(payload.ids);
+      send(res, 200, { added, ...withTotals(await sessionSnapshot()) });
+      return;
+    }
+    if (req.method === 'GET' && path === '/remove') {
+      if (typeof removeTasks !== 'function') throw new Error('Remove is unavailable.');
+      const ids = parseIds(url.searchParams.get('ids'));
+      const removed = await removeTasks(ids);
+      send(res, 200, { removed, ...withTotals(await sessionSnapshot()) });
+      return;
+    }
+    if (req.method === 'GET' && path === '/clear') {
+      if (typeof clearSession !== 'function') throw new Error('Clear is unavailable.');
+      await clearSession();
+      send(res, 200, { cleared: true, ...withTotals(await sessionSnapshot()) });
+      return;
+    }
+    if (req.method === 'GET' && path === '/reorder') {
+      if (typeof reorderSession !== 'function') throw new Error('Reorder is unavailable.');
+      const ids = parseIds(url.searchParams.get('ids'));
+      await reorderSession(ids);
+      send(res, 200, withTotals(await sessionSnapshot()));
       return;
     }
     send(res, 404, { error: 'Not found.' });
@@ -120,6 +190,8 @@ module.exports = {
   DEFAULT_PORT,
   isLoopback,
   parseIds,
+  parseQueries,
+  withTotals,
   handleAutomationRequest,
   createAutomationServer,
   listen

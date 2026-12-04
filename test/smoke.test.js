@@ -358,9 +358,15 @@ const base = {
       await page.waitForSelector('#pickerResults button[aria-label="Remove from session: Jaden Pugh · CS1"]');
       assert.strictEqual(await page.evaluate(() => tasks.some(task => String(task.id) === 'cs1')), true);
       const snapshot = await page.evaluate(() => window.focusSessionSnapshot());
-      assert.deepStrictEqual(snapshot.map(task => task.id), ['9001', 'cs1']);
-      assert.strictEqual(snapshot[1].content, 'Jaden Pugh · CS1');
+      assert.deepStrictEqual(snapshot.tasks.map(task => task.id), ['9001', 'cs1']);
+      assert.strictEqual(snapshot.tasks[1].content, 'Jaden Pugh · CS1');
+      assert.ok('minutes' in snapshot.tasks[0]);
+      assert.ok('totalMinutes' in snapshot);
       assert.deepStrictEqual(await page.evaluate(() => window.focusAddTasksByIds(['9001', 'cs1', 'missing'])), []);
+      const byName = await page.evaluate(() => window.focusAddTasksByQuery(['Jaden', 'missing name']));
+      assert.deepStrictEqual(byName.added, []);
+      assert.deepStrictEqual(byName.notFound, ['missing name']);
+      assert.deepStrictEqual(byName.tasks.map(task => task.id), ['9001', 'cs1']);
       await page.click('#pickerDone');
       await page.waitForFunction(() => !document.getElementById('workspaceDialog').hasAttribute('open'));
       assert.strictEqual(await page.evaluate(() => document.querySelector('.container').inert), false);
