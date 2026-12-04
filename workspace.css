@@ -140,8 +140,9 @@ h2>span {font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:11px;
 .setup-screen {max-width:550px;margin:30px auto;padding:28px;background:var(--card-bg);border-radius:18px;}
 .setup-screen h1,.setup-screen h2,.timer-edit-modal h3,.task-order-modal h3,.shortcuts-modal h3 {font-family:Georgia,serif;}
 .setup-screen input,.setup-screen select {background:var(--bg);}
-.workspace-dialog {position:fixed;inset:0;margin:auto;width:min(640px,calc(100% - 32px));max-height:85vh;overflow:auto;padding:28px;border:1px solid var(--border);border-radius:18px;background:var(--card-bg);color:var(--text);box-shadow:0 24px 100px #10231633;-webkit-app-region:no-drag;}
-.workspace-dialog::backdrop {background:#10231666;backdrop-filter:blur(4px);}
+.workspace-dialog {position:fixed;inset:0;z-index:250;display:flex;align-items:center;justify-content:center;padding:16px;background:#10231666;backdrop-filter:blur(4px);-webkit-app-region:no-drag;}
+.workspace-dialog:not([open]) {display:none;}
+.workspace-dialog-panel {width:min(640px,100%);max-height:85vh;overflow:auto;padding:28px;border:1px solid var(--border);border-radius:18px;background:var(--card-bg);color:var(--text);box-shadow:0 24px 100px #10231633;}
 .dialog-top {display:flex;justify-content:space-between;gap:20px;align-items:center;}
 .dialog-top h2 {font-size:28px;margin-top:7px;}
 .dialog-description {font-size:12px;color:var(--text-secondary);line-height:1.7;margin:17px 0 22px;}
@@ -317,16 +318,16 @@ body:not(.compact-mode) .break-icon {font-size:36px;}
 body:not(.compact-mode) .break-btn {border-radius:9px;font-size:13px;}
 body:not(.compact-mode) .break-btn.start-break {background:var(--accent);color:var(--complete-text);border:1px solid var(--accent);}
 body:not(.compact-mode) .break-btn.skip-break {background:var(--card-bg);color:var(--text-secondary);border:1px solid var(--border);}
-.workspace-dialog[open]:has(#pickerSearch) {display:flex;flex-direction:column;overflow:hidden;}
-.workspace-dialog:not([open]) {display:none;}
-.workspace-dialog:has(#pickerSearch)>:not(.picker-results) {flex-shrink:0;}
+.workspace-dialog[open]:has(#pickerSearch) .workspace-dialog-panel {display:flex;flex-direction:column;overflow:hidden;}
+.workspace-dialog:has(#pickerSearch) .workspace-dialog-panel>:not(#todoistTaskPicker) {flex-shrink:0;}
+#todoistTaskPicker {display:flex;flex-direction:column;min-height:0;}
 .picker-results {min-height:0;max-height:min(50vh,480px);scrollbar-width:thin;}
 .picker-footer .ws-button {min-height:40px;}
 @media(max-width:480px) {
  .setup-screen {padding:22px;margin:12px auto;}
  .session-panel {padding:16px 12px;}
  .queue-actions {padding-left:5px;}
- .workspace-dialog {max-height:90dvh;padding:20px;}
+ .workspace-dialog-panel {max-height:90dvh;padding:20px;}
  .dialog-description {margin:12px 0 16px;}
  .picker-status {margin-top:10px;}
  .picker-results {max-height:45dvh;}

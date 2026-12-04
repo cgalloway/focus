@@ -31,12 +31,23 @@ that scope is selected). **Remove** takes a task out of Focus, keeping it open
 in Todoist. Every Add entry point, including compact mode, opens this picker.
 
 macOS automation can open the picker with a System Events click on the button
-whose description is `Add existing Todoist tasks to your session` (AXPress /
-Enter / Space all use the same plain `click` handler). To add tasks without the
-UI, open `focus://add?ids=<todoistId>,<todoistId>` (order preserved) or call
-`window.focusAddTasksByIds([...])` from the page. The day-rollover **Load today**
-/ **Keep as is** prompt is a non-modal pill that accessibility can dismiss; it
-does not block the picker.
+named `Add Todoist tasks`. The picker is an in-window dialog labelled
+`Add Todoist tasks` (`role="dialog"`, `aria-modal="true"`), so
+`entire contents of window 1` includes the search field `Search Todoist tasks`,
+each result button `Add to session: <task>` (or `Remove from session: <task>`
+once it is in the session), and `Done`. AXPress, Enter and Space all use the
+same plain `click` handler on a native `<button>`. Session rows keep
+`Reorder <task>; use up and down arrow keys`, `Move <task> up`,
+`Move <task> down`, `Remove <task> from session`, and `Set duration for <task>`.
+
+To add tasks without the UI, open `focus://add?ids=<todoistId>,<todoistId>`
+(order preserved; ids already in the session are skipped) or
+`POST http://127.0.0.1:47321/add?ids=<todoistId>,<todoistId>`.
+`focus://session` copies `{"tasks":[{"id","content"}]}` to the clipboard.
+`GET http://127.0.0.1:47321/session` returns the same JSON. If 47321 is taken,
+Focus writes the URL it bound to `automation.json` in its user-data folder.
+The day-rollover **Load today** / **Keep as is** prompt is a non-modal pill
+that accessibility can dismiss; it does not block the picker.
 
 Drag a handle in the main session list to reorder, use the visible up/down
 buttons, or focus the handle and press the arrow keys. Moving tasks preserves

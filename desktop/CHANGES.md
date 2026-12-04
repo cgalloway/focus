@@ -1,3 +1,9 @@
+## 3.0.18 — Picker stays in the window accessibility tree
+
+- Draw **Add Todoist tasks** as an in-window dialog (`role="dialog"`, `aria-modal`, `aria-label="Add Todoist tasks"`). The native top-layer `<dialog>` was on screen and accepted typing, but System Events’ `entire contents of window 1` did not include its search field or buttons.
+- Keep the names scripts look up: **Search Todoist tasks**, **Add to session: …** / **Remove from session: …**, **Done**, and the session-row labels for reorder, move up, move down, remove, and set duration. The opener button is named **Add Todoist tasks**.
+- `focus://session` copies the current session to the clipboard as `{"tasks":[{"id","content"}]}`. `GET http://127.0.0.1:47321/session` returns that JSON, and `POST http://127.0.0.1:47321/add?ids=` adds tasks the same way `focus://add` does.
+
 ## 3.0.17 — Install unsigned updates without ShipIt
 
 - Download the `desktop-latest` zip, verify its sha512, and replace Focus.app after quit.

@@ -780,7 +780,7 @@
                 <!-- Bumped with every release, in lockstep with sw.js's
                      CACHE_VERSION, so this always names the build actually
                      running on this device. -->
-                <div class="app-version">Focus 3.0.17 · Your space for meaningful work</div>
+                <div class="app-version">Focus 3.0.18 · Your space for meaningful work</div>
                 <div class="app-update" id="appUpdate" hidden>
                     <span id="appUpdateStatus" role="status"></span>
                     <button type="button" class="session-action-btn" id="checkUpdateBtn">Check for updates</button>
@@ -2798,7 +2798,7 @@
             if (_rolloverPromptedFor === today) return;
             // Never block the Todoist picker or other session controls: this is
             // a non-modal bottom pill, dismissible via accessibility click.
-            if ($('workspaceDialog')?.open) return;
+            if ($('workspaceDialog')?.hasAttribute('open')) return;
             _rolloverPromptedFor = today;
             showRolloverPrompt();
         }
@@ -3021,7 +3021,7 @@
                 if (!cur || String(cur.id) !== _overtimeTaskId) { exitOvertime(); timerSeconds = initialTimerSeconds; }
             }
             if (tasks.length === 0) {
-                taskArea.innerHTML = '<div class="empty-state"><p class="empty-quote">Nothing scheduled. Take a breath.</p><button class="empty-cta" id="emptyAddBtn">Add Todoist tasks</button></div>';
+                taskArea.innerHTML = '<div class="empty-state"><p class="empty-quote">Nothing scheduled. Take a breath.</p><button type="button" class="empty-cta" id="emptyAddBtn" aria-label="Add Todoist tasks">Add Todoist tasks</button></div>';
                 taskCounter.textContent = '';
                 if (ctxBar) ctxBar.style.display = 'none';
                 skipBtn.disabled = true; prevBtn.disabled = true; completeBtn.disabled = true; dropBtn.disabled = true;

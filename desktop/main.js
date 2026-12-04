@@ -1,10 +1,11 @@
 // Bundled UI at the original origin preserves existing user data.
-const { app, BrowserWindow, ipcMain, shell, safeStorage, screen, Menu, protocol, net, dialog } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, shell, safeStorage, screen, Menu, protocol, net, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
 const appUpdate = require('./app-update');
+const automation = require('./automation-api');
 
 // Chromium only advertises a working AXPress for web buttons in extended
 // accessibility mode. Without this, System Events can find the Add Todoist
@@ -48,8 +49,35 @@ function deliverFocusUrl(raw) {
   win.focus();
   if (parsed.action === 'add' && parsed.ids.length) {
     win.webContents.send('focus:deep-link-add', parsed.ids);
+  } else if (parsed.action === 'session') {
+    copySessionToClipboard().catch(() => {});
   }
 }
+
+function pageCall(expression) {
+  if (!win || win.isDestroyed()) return Promise.reject(new Error('Focus is not open'));
+  return win.webContents.executeJavaScript(expression, true);
+}
+
+function copySessionToClipboard() {
+  return pageCall('window.focusSessionSnapshot ? window.focusSessionSnapshot() : []').then(tasks => {
+    clipboard.writeText(JSON.stringify({ tasks }));
+    return tasks;
+  });
+}
+
+function startAutomationServer() {
+  const server = automation.createAutomationServer({
+    addTasks: ids => pageCall(`window.focusAddTasksByIds ? window.focusAddTasksByIds(${JSON.stringify(ids)}) : []`),
+    sessionSnapshot: () => pageCall('window.focusSessionSnapshot ? window.focusSessionSnapshot() : []')
+  });
+  automation.listen(server).then(info => {
+    try {
+      fs.writeFileSync(path.join(app.getPath('userData'), 'automation.json'), JSON.stringify({ port: info.port, url: info.url }));
+    } catch { /* the default port still works when the file cannot be written */ }
+  }).catch(error => console.error('automation server failed', error));
+}
+
 function flushPendingFocusUrl() {
   if (pendingFocusUrl) deliverFocusUrl(pendingFocusUrl);
 }
@@ -490,6 +518,7 @@ if (!app.requestSingleInstanceLock()) {
       { role: 'windowMenu' }
     ]));
     createWindow();
+    startAutomationServer();
     // Quiet background check a few seconds after launch.
     setTimeout(() => checkForAppUpdates({ silent: true }), 4000);
     app.on('activate', () => { if (!win) createWindow(); });

@@ -67,7 +67,7 @@
   queueAdd.type = 'button';
   queueAdd.className = 'ws-button quiet task-picker-open';
   queueAdd.innerHTML = `${icon('plus')} Add Todoist tasks`;
-  queueAdd.setAttribute('aria-label', 'Add existing Todoist tasks to your session');
+  queueAdd.setAttribute('aria-label', 'Add Todoist tasks');
   queueAdd.setAttribute('aria-haspopup', 'dialog');
   queueAdd.title = 'Add Todoist tasks (A)';
   queueAdd.addEventListener('click', () => openTaskPicker());
@@ -180,32 +180,80 @@
     $('zenBtn').setAttribute('aria-label', zen ? 'Exit focus view' : 'Enter focus view');
     $('zenBtn').title = zen ? 'Show workspace (Z)' : 'Hide the queue (Z)';
   };
-  // A native dialog gives all new tools focus trapping, inert background and Esc.
-  const dialog = document.createElement('dialog');
+  // A plain in-window dialog, not <dialog>.showModal(). The native top layer
+  // is a separate macOS accessibility node, so System Events' `entire contents
+  // of window 1` never sees the search field or the result buttons.
+  const dialog = document.createElement('div');
   dialog.id = 'workspaceDialog';
   dialog.className = 'workspace-dialog';
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.tabIndex = -1;
   document.body.appendChild(dialog);
   let returnFocus = null;
+  let backgroundInert = [];
+  function dialogIsOpen() { return dialog.hasAttribute('open'); }
+  function holdBackground() {
+    backgroundInert = [];
+    for (const child of document.body.children) {
+      if (child === dialog || child.inert) continue;
+      child.inert = true;
+      backgroundInert.push(child);
+    }
+  }
+  function releaseBackground() {
+    for (const child of backgroundInert) { if (child.isConnected) child.inert = false; }
+    backgroundInert = [];
+  }
   function restoreDialogFocus() {
     const target = [returnFocus, $('queueAdd'), $('zenBtn')].find(el => el?.isConnected && !el.disabled && el.getClientRects().length);
     target?.focus();
   }
-  function closeDialog() { dialog.close(); restoreDialogFocus(); }
+  function closeDialog() {
+    if (!dialogIsOpen()) return;
+    dialog.removeAttribute('open');
+    dialog.inert = false;
+    dialog.removeAttribute('aria-hidden');
+    releaseBackground();
+    dialog.dispatchEvent(new Event('close'));
+  }
   dialog.addEventListener('close', restoreDialogFocus);
   dialog.addEventListener('click', e => { if (e.target === dialog) closeDialog(); });
+  function dialogControls() {
+    return Array.from(dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href],[tabindex="0"]')).filter(el => el.getClientRects().length);
+  }
   // Let dialog controls handle keys, then keep them away from timer shortcuts.
-  dialog.addEventListener('keydown', e => e.stopPropagation());
-  function openDialog(title, subtitle, content) {
+  dialog.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (!dialogIsOpen()) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeDialog(); return; }
+    if (e.key !== 'Tab') return;
+    const controls = dialogControls();
+    const first = controls[0], last = controls[controls.length - 1];
+    if (!first) { e.preventDefault(); dialog.focus(); return; }
+    if (e.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  });
+  function openDialog(title, subtitle, content, label) {
     returnFocus = document.activeElement;
-    dialog.innerHTML = `<div class="dialog-top"><div><span class="eyebrow">YOUR FOCUS TOOLKIT</span><h2 id="workspaceDialogTitle">${title}</h2></div><button class="icon-button" id="wsClose" aria-label="Close">${icon('close')}</button></div><p class="dialog-description">${subtitle}</p>${content}`;
-    dialog.setAttribute('aria-labelledby', 'workspaceDialogTitle');
+    dialog.innerHTML = `<div class="workspace-dialog-panel"><div class="dialog-top"><div><span class="eyebrow">YOUR FOCUS TOOLKIT</span><h2 id="workspaceDialogTitle">${title}</h2></div><button type="button" class="icon-button" id="wsClose" aria-label="Close">${icon('close')}</button></div><p class="dialog-description">${subtitle}</p>${content}</div>`;
+    if (label) {
+      dialog.setAttribute('aria-label', label);
+      dialog.removeAttribute('aria-labelledby');
+    } else {
+      dialog.removeAttribute('aria-label');
+      dialog.setAttribute('aria-labelledby', 'workspaceDialogTitle');
+    }
+    dialog.inert = false;
+    dialog.removeAttribute('aria-hidden');
+    dialog.setAttribute('open', '');
+    holdBackground();
     $('wsClose').onclick = closeDialog;
-    dialog.showModal();
   }
   let pickerBusy = false;
   let pickerSignature = '';
   function renderTaskPicker() {
-    if (!dialog.open || !$('pickerSearch')) return;
+    if (!dialogIsOpen() || !$('pickerSearch')) return;
     const input = $('pickerSearch');
     const query = input.value.trim().toLowerCase();
     const scope = $('pickerScope').value;
@@ -261,8 +309,7 @@
       rollover.setAttribute('aria-hidden', 'true');
       rollover.inert = true;
     }
-    openDialog('Add Todoist tasks', 'Choose tasks for this session, or remove ones you no longer need here. Removed tasks stay in Todoist.', `<div role="group" aria-label="Add Todoist tasks" id="todoistTaskPicker"><div class="picker-search"><label class="sr-only" for="pickerSearch">Search Todoist tasks</label><input id="pickerSearch" type="search" autocomplete="off" placeholder="Search tasks, projects or labels" aria-label="Search Todoist tasks"><label class="sr-only" for="pickerScope">Tasks to show</label><select id="pickerScope" aria-label="Tasks to show"><option value="today">Today & overdue</option><option value="due-today">Due today only</option><option value="all">All tasks</option><option value="session">In your session</option></select></div><p class="picker-hint" id="pickerHint">Search includes all your tasks, even those due later.</p><div class="picker-status"><span id="pickerStatus" role="status"></span><button type="button" id="pickerRefresh" class="text-button">Refresh</button></div><div id="pickerResults" class="picker-results" role="group" aria-label="Todoist tasks"></div><div class="picker-footer"><span id="pickerAnnouncement" role="status" aria-live="polite"></span><button type="button" id="pickerDone" class="ws-button" aria-label="Done">Done</button></div></div>`);
-    dialog.setAttribute('aria-label', 'Add Todoist tasks');
+    openDialog('Add Todoist tasks', 'Choose tasks for this session, or remove ones you no longer need here. Removed tasks stay in Todoist.', `<div role="group" aria-label="Add Todoist tasks" id="todoistTaskPicker"><div class="picker-search"><label class="sr-only" for="pickerSearch">Search Todoist tasks</label><input id="pickerSearch" type="search" autocomplete="off" placeholder="Search tasks, projects or labels" aria-label="Search Todoist tasks"><label class="sr-only" for="pickerScope">Tasks to show</label><select id="pickerScope" aria-label="Tasks to show"><option value="today">Today & overdue</option><option value="due-today">Due today only</option><option value="all">All tasks</option><option value="session">In your session</option></select></div><p class="picker-hint" id="pickerHint">Search includes all your tasks, even those due later.</p><div class="picker-status"><span id="pickerStatus" role="status"></span><button type="button" id="pickerRefresh" class="text-button">Refresh</button></div><div id="pickerResults" class="picker-results" role="group" aria-label="Todoist tasks"></div><div class="picker-footer"><span id="pickerAnnouncement" role="status" aria-live="polite"></span><button type="button" id="pickerDone" class="ws-button" aria-label="Done">Done</button></div></div>`, 'Add Todoist tasks');
     $('pickerSearch').oninput = renderTaskPicker;
     $('pickerScope').onchange = () => {
       $('pickerHint').textContent = $('pickerScope').value === 'session' ? 'Search within your session. Reorder these tasks in the main list.' : 'Search includes all your tasks, even those due later.';
@@ -320,7 +367,11 @@
     if (added.length) refreshWorkspace();
     return added;
   }
+  function focusSessionSnapshot() {
+    return tasks.map(task => ({ id: String(task.id), content: String(task.content || '') }));
+  }
   window.focusAddTasksByIds = focusAddTasksByIds;
+  window.focusSessionSnapshot = focusSessionSnapshot;
   if (window.focusAPI?.onDeepLinkAdd) {
     window.focusAPI.onDeepLinkAdd(ids => { focusAddTasksByIds(ids); });
   }
@@ -437,7 +488,11 @@
   };
   // Capture shortcuts before the legacy document handler sees modal keystrokes.
   document.addEventListener('keydown', e => {
-    if (dialog.open) { if (!dialog.contains(e.target)) e.stopImmediatePropagation(); return; }
+    if (dialogIsOpen()) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeDialog(); return; }
+      if (!dialog.contains(e.target)) e.stopImmediatePropagation();
+      return;
+    }
     if (!screen.classList.contains('active') || document.querySelector('.active.timer-edit-overlay, .active.task-order-overlay, .active.shortcuts-overlay, .active.goal-popover, .active.break-overlay')) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
     if (e.code === 'KeyZ' || e.code === 'KeyA') {
