@@ -1,3 +1,8 @@
+## 3.0.19 — Check for Updates can reach GitHub
+
+- The update check called a missing `fetchImpl` and showed “fetchImpl is not a function” before any download. It now uses Electron’s network fetch.
+- Focus 3.0.17 and 3.0.18 still have that broken check, so this build has to be installed from the DMG once. Later checks can update from the button.
+
 ## 3.0.18 — Picker stays in the window accessibility tree
 
 - Draw **Add Todoist tasks** as an in-window dialog (`role="dialog"`, `aria-modal`, `aria-label="Add Todoist tasks"`). The native top-layer `<dialog>` was on screen and accepted typing, but System Events’ `entire contents of window 1` did not include its search field or buttons.

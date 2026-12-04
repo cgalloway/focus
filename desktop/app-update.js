@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { Transform, pipeline } = require('stream');
 
 const FEED_URL = 'https://github.com/cgalloway/focus/releases/download/desktop-latest/latest-mac.yml';
 
@@ -89,32 +90,59 @@ open "$dest"
 `;
 }
 
+function resolveFetch(fetchImpl) {
+  const fetch = fetchImpl || global.fetch;
+  if (typeof fetch !== 'function') throw new Error('Couldn’t check for updates.');
+  return fetch;
+}
+
 async function downloadToFile(url, dest, { fetchImpl = global.fetch, onProgress, size = 0 } = {}) {
-  const response = await fetchImpl(url, {
+  const fetch = resolveFetch(fetchImpl);
+  const response = await fetch(url, {
     redirect: 'follow',
     cache: 'no-store',
     headers: { 'User-Agent': 'Focus', Accept: 'application/octet-stream' }
   });
   if (!response.ok) throw new Error(`Download failed (${response.status}).`);
-  const total = Number(response.headers.get('content-length')) || size || 0;
+  const total = Number(response.headers.get?.('content-length')) || size || 0;
   await new Promise((resolve, reject) => {
     const file = fs.createWriteStream(dest);
     const fail = error => { file.destroy(); fs.rm(dest, { force: true }, () => reject(error)); };
     file.on('error', fail);
-    const reader = response.body?.getReader?.();
-    if (!reader) { fail(new Error('Download stream was empty.')); return; }
     let received = 0;
-    const pump = () => {
-      reader.read().then(({ done, value }) => {
-        if (done) { file.end(resolve); return; }
-        const chunk = Buffer.from(value);
-        received += chunk.length;
-        if (onProgress && total) onProgress(Math.min(1, received / total));
-        if (!file.write(chunk)) file.once('drain', pump);
-        else pump();
-      }).catch(fail);
+    const report = chunk => {
+      received += chunk.length;
+      if (onProgress && total) onProgress(Math.min(1, received / total));
     };
-    pump();
+    const reader = response.body?.getReader?.();
+    if (reader) {
+      const pump = () => {
+        reader.read().then(({ done, value }) => {
+          if (done) { file.end(resolve); return; }
+          const chunk = Buffer.from(value);
+          report(chunk);
+          if (!file.write(chunk)) file.once('drain', pump);
+          else pump();
+        }).catch(fail);
+      };
+      pump();
+      return;
+    }
+    const nodeStream = response.body;
+    if (nodeStream && typeof nodeStream.pipe === 'function') {
+      const counter = new Transform({
+        transform(chunk, _encoding, callback) {
+          report(chunk);
+          callback(null, chunk);
+        }
+      });
+      pipeline(nodeStream, counter, file, error => {
+        if (!error) { resolve(); return; }
+        fs.rm(dest, { force: true }, () => reject(error));
+      });
+      return;
+    }
+    fail(new Error('Download stream was empty.'));
   });
 }
 
@@ -129,8 +157,9 @@ function extractZip(zipPath, destDir) {
 }
 
 async function prepareUpdate({ currentVersion, workDir, fetchImpl, onStatus, extract = extractZip }) {
+  const fetch = resolveFetch(fetchImpl);
   onStatus?.({ state: 'checking', message: 'Checking for updates…' });
-  const response = await fetchImpl(FEED_URL, {
+  const response = await fetch(FEED_URL, {
     cache: 'no-store',
     headers: { 'User-Agent': 'Focus', Accept: 'text/yaml, text/plain, */*' }
   });
@@ -159,7 +188,7 @@ async function prepareUpdate({ currentVersion, workDir, fetchImpl, onStatus, ext
   fs.mkdirSync(versionDir, { recursive: true });
   onStatus?.({ state: 'downloading', version: info.version, percent: 0, message: `Downloading Focus ${info.version}…` });
   await downloadToFile(assetUrl(info.path), zipPath, {
-    fetchImpl,
+    fetchImpl: fetch,
     onProgress: ratio => onStatus?.({
       state: 'downloading',
       version: info.version,

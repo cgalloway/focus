@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { Readable } = require('stream');
 const update = require('../app-update.js');
 
 const YML = `version: 3.0.17
@@ -49,6 +50,40 @@ test('install script swaps the bundle, clears quarantine, and relaunches', () =>
   assert.match(script, /open "\$dest"/);
   assert.match(script, /Focus update/);
   assert.doesNotMatch(script, /ShipIt|electron-updater|quitAndInstall/);
+});
+
+test('prepareUpdate uses global fetch when the app does not pass one', async () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'focus-update-'));
+  const previous = global.fetch;
+  let calls = 0;
+  global.fetch = async () => {
+    calls += 1;
+    return { ok: true, status: 200, text: async () => 'version: 1.0.0\npath: a.zip\nsha512: abc\n' };
+  };
+  try {
+    const prepared = await update.prepareUpdate({ currentVersion: '1.0.0', workDir: work });
+    assert.equal(prepared.state, 'current');
+    assert.equal(calls, 1);
+  } finally {
+    global.fetch = previous;
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('downloadToFile accepts a Node stream body', async () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'focus-update-'));
+  const dest = path.join(work, 'update.zip');
+  const payload = Buffer.from('streamed-update');
+  await update.downloadToFile('https://example.test/update.zip', dest, {
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => String(payload.length) },
+      body: Readable.from([payload])
+    })
+  });
+  assert.equal(fs.readFileSync(dest).toString(), 'streamed-update');
+  fs.rmSync(work, { recursive: true, force: true });
 });
 
 test('prepareUpdate downloads the zip, checks sha512, and returns the unpacked app', async () => {
