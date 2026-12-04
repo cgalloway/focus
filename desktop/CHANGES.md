@@ -1,3 +1,10 @@
+## 3.0.14 — Accessibility click and scriptable adds
+
+- Enable Chromium’s full renderer accessibility tree so macOS AXPress / System Events clicks on **Add Todoist tasks** open the picker (plain `click` on a native `<button>`, no pointer-only or `isTrusted` gates).
+- Keep picker accessible names: group **Add Todoist tasks**, search field **Search Todoist tasks**, result buttons **Add to session: …** / **Remove from session: …**, and **Done**.
+- Add `focus://add?ids=<todoistId>,<todoistId>` (and `window.focusAddTasksByIds`) to append tasks without the UI.
+- Make **Load today** / **Keep as is** dismissible via accessibility click; the prompt stays non-modal and does not block the picker.
+
 ## 3.0.13 — Compact controls stay put
 
 - Order the miniature bar as timer, play/pause, Previous, Next, Remove, Complete, then the task title, so the controls no longer shift when the title length changes.

@@ -61,11 +61,16 @@
     selectTaskDuration(Number(button.dataset.duration));
   });
   $('customDuration').onclick = () => $('timerDisplay').click();
-  $('queueAdd').className = 'ws-button quiet task-picker-open';
-  $('queueAdd').innerHTML = `${icon('plus')} Add Todoist tasks`;
-  $('queueAdd').setAttribute('aria-label', 'Add existing Todoist tasks to your session');
-  $('queueAdd').title = 'Add Todoist tasks (A)';
-  $('queueAdd').onclick = () => openTaskPicker();
+  // Native <button> + click only: AXPress / Enter / Space must open the picker.
+  // Do not gate on pointer events, isTrusted, or click detail.
+  const queueAdd = $('queueAdd');
+  queueAdd.type = 'button';
+  queueAdd.className = 'ws-button quiet task-picker-open';
+  queueAdd.innerHTML = `${icon('plus')} Add Todoist tasks`;
+  queueAdd.setAttribute('aria-label', 'Add existing Todoist tasks to your session');
+  queueAdd.setAttribute('aria-haspopup', 'dialog');
+  queueAdd.title = 'Add Todoist tasks (A)';
+  queueAdd.addEventListener('click', () => openTaskPicker());
   window.openFocusTaskPicker = openTaskPicker;
   $('taskArea').addEventListener('click', e => {
     if (e.target.closest('#emptyAddBtn')) { e.stopImmediatePropagation(); openTaskPicker(); }
@@ -246,16 +251,25 @@
   function openTaskPicker() {
     pickerSignature = '';
     if (!allTasks.length) allTasks = Object.values(itemsById);
-    openDialog('Add Todoist tasks', 'Choose tasks for this session, or remove ones you no longer need here. Removed tasks stay in Todoist.', `<div class="picker-search"><label class="sr-only" for="pickerSearch">Search Todoist tasks</label><input id="pickerSearch" type="search" autocomplete="off" placeholder="Search tasks, projects or labels"><label class="sr-only" for="pickerScope">Tasks to show</label><select id="pickerScope"><option value="today">Today & overdue</option><option value="all">All tasks</option><option value="session">In your session</option></select></div><p class="picker-hint" id="pickerHint">Search includes all your tasks, even those due later.</p><div class="picker-status"><span id="pickerStatus" role="status"></span><button type="button" id="pickerRefresh" class="text-button">Refresh</button></div><div id="pickerResults" class="picker-results" aria-label="Todoist tasks"></div><div class="picker-footer"><span id="pickerAnnouncement" role="status" aria-live="polite"></span><button type="button" id="pickerDone" class="ws-button">Done</button></div>`);
+    // Keep the day-rollover pill from competing with the modal in the AX tree.
+    const rollover = $('rolloverPrompt');
+    if (rollover?.classList.contains('visible')) {
+      rollover.setAttribute('aria-hidden', 'true');
+      rollover.inert = true;
+    }
+    openDialog('Add Todoist tasks', 'Choose tasks for this session, or remove ones you no longer need here. Removed tasks stay in Todoist.', `<div role="group" aria-label="Add Todoist tasks" id="todoistTaskPicker"><div class="picker-search"><label class="sr-only" for="pickerSearch">Search Todoist tasks</label><input id="pickerSearch" type="search" autocomplete="off" placeholder="Search tasks, projects or labels" aria-label="Search Todoist tasks"><label class="sr-only" for="pickerScope">Tasks to show</label><select id="pickerScope" aria-label="Tasks to show"><option value="today">Today & overdue</option><option value="all">All tasks</option><option value="session">In your session</option></select></div><p class="picker-hint" id="pickerHint">Search includes all your tasks, even those due later.</p><div class="picker-status"><span id="pickerStatus" role="status"></span><button type="button" id="pickerRefresh" class="text-button">Refresh</button></div><div id="pickerResults" class="picker-results" role="group" aria-label="Todoist tasks"></div><div class="picker-footer"><span id="pickerAnnouncement" role="status" aria-live="polite"></span><button type="button" id="pickerDone" class="ws-button" aria-label="Done">Done</button></div></div>`);
+    dialog.setAttribute('aria-label', 'Add Todoist tasks');
     $('pickerSearch').oninput = renderTaskPicker;
     $('pickerScope').onchange = () => {
       $('pickerHint').textContent = $('pickerScope').value === 'session' ? 'Search within your session. Reorder these tasks in the main list.' : 'Search includes all your tasks, even those due later.';
       renderTaskPicker();
     };
     $('pickerRefresh').onclick = refreshPickerTasks;
-    $('pickerDone').onclick = closeDialog;
-    $('pickerResults').onclick = e => {
+    $('pickerDone').addEventListener('click', closeDialog);
+    $('pickerResults').addEventListener('click', e => {
       const button = e.target.closest('[data-picker-task]');
+      // Ignore only true double-clicks (detail > 1). AXPress and keyboard
+      // activation typically use detail 0 or 1 and must still toggle.
       if (!button || !$('pickerResults').contains(button) || _completing || e.detail > 1) return;
       const id = button.dataset.pickerTask;
       if (button.hasAttribute('data-remove-task')) {
@@ -265,19 +279,46 @@
         removeTaskFromSession(index);
         $('pickerAnnouncement').textContent = `Removed “${task.content}” from your session. It is still in Todoist.`;
       } else {
-        const task = allTasks.find(t => String(t.id) === id);
+        const task = allTasks.find(t => String(t.id) === id) || itemsById[id];
         if (!task || taskIndex(id) >= 0) { renderTaskPicker(); return; }
         addTaskToSession(task, false);
         $('pickerAnnouncement').textContent = `Added “${task.content}” to your session.`;
       }
       renderTaskPicker();
-    };
+    });
     $('pickerSearch').onkeydown = e => {
       if (e.key === 'ArrowDown') { e.preventDefault(); $('pickerResults').querySelector('button:not(:disabled)')?.focus(); }
     };
     renderTaskPicker();
     $('pickerSearch').focus();
     refreshPickerTasks();
+  }
+  function restoreRolloverA11y() {
+    const rollover = $('rolloverPrompt');
+    if (!rollover) return;
+    rollover.inert = false;
+    if (rollover.classList.contains('visible')) rollover.removeAttribute('aria-hidden');
+    else rollover.setAttribute('aria-hidden', 'true');
+  }
+  dialog.addEventListener('close', restoreRolloverA11y);
+  function focusAddTasksByIds(ids) {
+    const list = Array.isArray(ids) ? ids : String(ids || '').split(',');
+    const added = [];
+    if (!allTasks.length) allTasks = Object.values(itemsById);
+    for (const raw of list) {
+      const id = String(raw || '').trim();
+      if (!id || taskIndex(id) >= 0) continue;
+      const task = allTasks.find(t => String(t.id) === id) || itemsById[id];
+      if (!task || task.checked || task.is_deleted || isSyncStoreItem(task)) continue;
+      addTaskToSession(task, false);
+      added.push(String(task.id));
+    }
+    if (added.length) refreshWorkspace();
+    return added;
+  }
+  window.focusAddTasksByIds = focusAddTasksByIds;
+  if (window.focusAPI?.onDeepLinkAdd) {
+    window.focusAPI.onDeepLinkAdd(ids => { focusAddTasksByIds(ids); });
   }
   function openPlanner() {
     openDialog('Make time for what matters.', 'Choose a time budget. We’ll suggest tasks from your session, putting overdue work, today’s tasks and priorities first.', `<label class="budget-label" for="blockBudget">I have <select id="blockBudget"><option value="30">30 minutes</option><option value="60" selected>1 hour</option><option value="90">90 minutes</option><option value="120">2 hours</option><option value="180">3 hours</option></select> to focus.</label><div class="plan-caption" id="planCaption"></div><div id="planList" class="plan-list"></div><p class="planner-note">Estimates use time goals, then Todoist durations, then your default work interval. Breaks are extra. Other tasks stay in your session.</p><button class="ws-button plan-apply" id="applyPlan">Move this block to the front ${icon('arrow')}</button>`);

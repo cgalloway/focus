@@ -27,6 +27,14 @@ descriptions, projects and labels across all dates (or just the session when
 that scope is selected). **Remove** takes a task out of Focus, keeping it open
 in Todoist. Every Add entry point, including compact mode, opens this picker.
 
+macOS automation can open the picker with a System Events click on the button
+whose description is `Add existing Todoist tasks to your session` (AXPress /
+Enter / Space all use the same plain `click` handler). To add tasks without the
+UI, open `focus://add?ids=<todoistId>,<todoistId>` (order preserved) or call
+`window.focusAddTasksByIds([...])` from the page. The day-rollover **Load today**
+/ **Keep as is** prompt is a non-modal pill that accessibility can dismiss; it
+does not block the picker.
+
 Drag a handle in the main session list to reorder, use the visible up/down
 buttons, or focus the handle and press the arrow keys. Moving tasks preserves
 the currently focused task and timer. The × removes a task from the session.
