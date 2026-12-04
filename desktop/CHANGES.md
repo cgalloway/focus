@@ -1,3 +1,9 @@
+## 3.0.17 — Install unsigned updates without ShipIt
+
+- Download the `desktop-latest` zip, verify its sha512, and replace Focus.app after quit.
+- Clear the quarantine flag on the new app so later updates do not hit the “code object is not signed at all” installer error.
+- The first install of an unsigned build still needs the one-time macOS allow.
+
 ## 3.0.15 — In-app auto-update
 
 - Check GitHub’s `desktop-latest` release on launch and from **Focus → Check for Updates…** or Settings → **Check for updates**.

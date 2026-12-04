@@ -3,7 +3,8 @@
 The desktop app runs its bundled interface, including offline, at the original
 app origin inside Electron. Existing settings, sessions and sync identity stay
 in the same storage location. Packaged builds check GitHub’s `desktop-latest`
-release for updates on launch (and from **Focus → Check for Updates…**). Website
+release on launch (and from **Focus → Check for Updates…**), download the zip,
+and replace the app themselves. Website
 changes still require a desktop rebuild/publish. Todoist and Focus Sync continue
 to use their normal network APIs.
 

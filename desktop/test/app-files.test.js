@@ -22,8 +22,9 @@ test('the packaged desktop app includes the shared file list',()=>{
  const pkg = JSON.parse(read('desktop/package.json'));
  assert.ok(pkg.build.files.includes('app-files.js'));
  assert.ok(pkg.build.files.includes('focus-url.js'));
+ assert.ok(pkg.build.files.includes('app-update.js'));
  assert.ok(pkg.build.protocols?.some(p => p.schemes?.includes('focus')));
- assert.ok(pkg.dependencies?.['electron-updater']);
+ assert.equal(pkg.dependencies?.['electron-updater'], undefined);
  assert.ok(pkg.build.publish?.some(p => p.provider === 'github'));
  assert.ok(pkg.build.mac.target.includes('zip'));
  assert.ok(pkg.build.mac.target.includes('dmg'));

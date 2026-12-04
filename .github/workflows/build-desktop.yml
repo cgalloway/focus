@@ -55,8 +55,10 @@ jobs:
 
             **Install:** download the `.dmg`, open it, drag **Focus** to **Applications**.
 
-            **Update:** Focus checks this release on launch and from **Focus → Check for Updates…**
-            (or Settings → Check for updates). Restart when prompted.
+            **Update:** Focus 3.0.17 and later checks this release on launch and from
+            **Focus → Check for Updates…** (or Settings → Check for updates), then
+            replaces itself. Restart when prompted. The first install of an unsigned
+            build still needs the one-time allow below.
 
             **First launch only:** macOS will warn about an unverified developer.
             Right-click Focus.app → **Open** → **Open**. (On newer macOS: System
