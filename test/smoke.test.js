@@ -28,6 +28,7 @@ const PROJECTS = [{ id: 'P1', name: 'Work', color: 'blue' }];
 async function boot(browser, { localStorage: ls, state = {}, items = [TASK] }) {
   state.syncStatus = state.syncStatus || 200;
   state.requests = [];
+  state.syncBodies = [];
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
   const errors = [];
@@ -40,7 +41,11 @@ async function boot(browser, { localStorage: ls, state = {}, items = [TASK] }) {
     if (state.syncStatus !== 200) return r.fulfill({ status: state.syncStatus, contentType: 'application/json', body: '{}' });
     if (u.endsWith('/api/v1/sync')) {
       const body = r.request().postData() || '';
+      state.syncBodies.push(body);
       if (body.includes('"filters"')) return r.fulfill({ json: { filters: [] } });
+      if (state.deltaOnlyWhenToken && !body.includes('sync_token=*') && !body.includes('sync_token=%2A')) {
+        return r.fulfill({ json: { full_sync: false, sync_token: 'tok-delta', items: [], projects: [], user: { id: 'U1' } } });
+      }
       return r.fulfill({ json: { full_sync: true, sync_token: 'tok2', items, projects: PROJECTS, user: { id: 'U1' } } });
     }
     if (u.includes('/api/v1/projects')) return r.fulfill({ json: { results: PROJECTS, next_cursor: null } });
@@ -207,6 +212,36 @@ const base = {
       await second.page.reload();
       await second.page.waitForTimeout(500);
       assert.strictEqual(await second.page.evaluate(() => allTasks.length), 1, 'store restored from IndexedDB on relaunch');
+      // G2. Stale IndexedDB snapshot (without a matching token, e.g. after a
+      //     localStorage-only build advanced the sync token) must NOT be paired
+      //     with the newer delta token — relaunch must force a full sync (*).
+      await second.page.evaluate(() => new Promise((res, rej) => {
+        const r = indexedDB.open('focus', 1);
+        r.onsuccess = () => {
+          const tx = r.result.transaction('kv', 'readwrite');
+          const store = tx.objectStore('kv');
+          store.put({ stale1: { id: 'stale1', content: 'Old ghost task', due: { date: '2026-09-01' }, checked: false, is_deleted: false } }, 'items');
+          store.delete('items_sync_token');
+          tx.oncomplete = () => res();
+          tx.onerror = () => rej(tx.error);
+        };
+        r.onerror = () => rej(r.error);
+      }));
+      await second.page.evaluate(() => localStorage.setItem('todoist_sync_token_v1', 'newer-dec-token'));
+      second.state.syncBodies = [];
+      second.state.deltaOnlyWhenToken = true;
+      second.state.syncStatus = 200;
+      await second.page.reload();
+      await second.page.waitForTimeout(500);
+      assert.ok(second.state.syncBodies.some(b => b.includes('sync_token=*') || b.includes('sync_token=%2A')),
+        'stale IDB snapshot triggered a full sync; saw: ' + JSON.stringify(second.state.syncBodies));
+      const liveIds = await second.page.evaluate(() => allTasks.map(t => String(t.id)));
+      assert.deepStrictEqual(liveIds, ['9001'], 'stale ghost task replaced by live Todoist items: ' + JSON.stringify(liveIds));
+      // Explicit full refresh must also send sync_token=* even when a valid token exists.
+      second.state.syncBodies = [];
+      await second.page.evaluate(() => syncNow({ force: true, full: true }));
+      assert.ok(second.state.syncBodies.some(b => b.includes('sync_token=*') || b.includes('sync_token=%2A')),
+        'explicit full refresh sent sync_token=*');
       await second.ctx.close();
     }
 
