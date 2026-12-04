@@ -115,10 +115,10 @@ function dispatchFetch(url, mode = 'no-cors') {
   const ev = dispatchFetch('https://api.todoist.com/api/v1/sync');
   assert.strictEqual(ev.responded, null, 'API request passes straight through');
 
-  // 9. Cross-origin miss while offline → error response, not undefined.
+  // 9. Cross-origin traffic is not intercepted (Focus no longer loads remote fonts).
   networkBehaviour = 'down';
-  r = await dispatchFetch('https://fonts.googleapis.com/css2?family=X').responded;
-  assert.strictEqual(r.type, 'error');
+  const cross = dispatchFetch('https://fonts.googleapis.com/css2?family=X');
+  assert.strictEqual(cross.responded, null, 'cross-origin request passes straight through');
 
   console.log('all sw tests passed');
 })().catch(e => { console.error('FAIL:', e); process.exit(1); });

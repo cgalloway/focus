@@ -27,7 +27,7 @@ function fixture(mode='paused') {
     taskOrderOverlay:{classList:{contains(){return false;}}},taskSearchInput:node(),
     FocusWorkspaceCore:require('../../workspace-core.js'),
     $:()=>node(),escHtml:String,projectColor:()=>'',goalActive:()=>false,goalChipHtml:()=>'',
-    updateCompactBar(){},updateTimerDisplay(){},renderTaskList(){},searchTasks(){},flushElapsed(){},beginElapsed(){},openTaskInTodoist(){},localDateKey:()=> '2026-10-30',
+    updateCompactBar(){},updateTimerDisplay(){},renderTaskList(){},searchTasks(){},flushElapsed(){},beginElapsed(){},persistTimerState(){},openTaskInTodoist(){},localDateKey:()=> '2026-10-30',
     persistSession(){ctx.persisted={ids:ctx.tasks.map(t=>t.id),currentIndex:ctx.currentIndex};},
     currentTask(){return ctx.tasks[ctx.currentIndex];},
     pauseTimer(){ctx.timerRunning=false;ctx.pauseCalls++;},

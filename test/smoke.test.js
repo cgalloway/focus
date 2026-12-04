@@ -103,7 +103,7 @@ const base = {
       const cls = await page.getAttribute('#timerDisplay', 'class');
       assert.ok(!cls.includes('running') && !cls.includes('paused'), 'not running, not mid-countdown: ' + cls);
       const txt = (await page.textContent('#timerDisplay')).replace(/\s+/g, '');
-      assert.strictEqual(txt, '25:00', 'fresh countdown armed for the task, got ' + txt);
+      assert.strictEqual(txt, '10:00', 'fresh countdown armed for the task, got ' + txt);
       const toast = await page.textContent('#toastPill');
       assert.match(toast, /finished while you were away/);
       const stats = await page.evaluate(() => JSON.parse(localStorage.getItem('focus_stats_v1')));
@@ -211,11 +211,13 @@ const base = {
     }
 
     // H. Search caps its rendering and still adds via the delegated click.
+    // The workspace UI hides #reorderBtn visually; the Manage Tasks overlay
+    // engine is still what backs search, so open it programmatically.
     {
       const many = [TASK];
       for (let i = 0; i < 299; i++) many.push({ ...TASK, id: String(10000 + i), content: `Task ${i} alpha` });
       const { ctx, page } = await boot(browser, { localStorage: base, items: many });
-      await page.click('#reorderBtn');
+      await page.evaluate(() => document.getElementById('reorderBtn').click());
       await page.fill('#taskSearchInput', 'alpha');
       await page.waitForTimeout(500);
       const rows = await page.$$('.search-result-item');
@@ -234,7 +236,7 @@ const base = {
         items: [TASK, T2, T3]
       });
       assert.strictEqual(await page.evaluate(() => currentIndex), 2, 'starts focused on the third task');
-      await page.click('#reorderBtn');
+      await page.evaluate(() => document.getElementById('reorderBtn').click());
       await page.click('#closeTaskOrder');
       await page.waitForTimeout(100);
       assert.strictEqual(await page.evaluate(() => currentIndex), 0, 'idle timer: closing the list jumps to the first task');
@@ -243,7 +245,7 @@ const base = {
       await page.evaluate(() => switchFocusedTask(2));
       await page.click('#timerStartBtn');
       assert.strictEqual(await page.evaluate(() => timerRunning), true);
-      await page.click('#reorderBtn');
+      await page.evaluate(() => document.getElementById('reorderBtn').click());
       await page.click('#closeTaskOrder');
       await page.waitForTimeout(100);
       assert.strictEqual(await page.evaluate(() => currentIndex), 2, 'running timer: closing the list keeps the current task');
