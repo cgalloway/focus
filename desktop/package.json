@@ -1,7 +1,7 @@
 {
   "name": "focus-desktop",
   "productName": "Focus",
-  "version": "2.0.0",
+  "version": "3.0.14",
   "description": "Focus — Todoist focus timer (macOS desktop shell)",
   "author": "Carl Galloway",
   "main": "main.js",
@@ -9,10 +9,11 @@
     "prestart": "node copy-app.js",
     "start": "electron .",
     "predist": "node copy-app.js",
-    "dist": "electron-builder --mac dmg"
+    "dist": "electron-builder --mac dmg",
+    "test": "node --test test/*.test.js"
   },
   "devDependencies": {
-    "electron": "^44.1.1",
+    "electron": "^44.2.0",
     "electron-builder": "^26.15.3"
   },
   "build": {
@@ -23,16 +24,31 @@
     },
     "files": [
       "main.js",
+      "focus-url.js",
+      "app-files.js",
       "preload.js",
       "overlay.html",
-      "app/**/*"
+      "app/**/*",
+      "compact-menu.html",
+      "compact-menu-preload.js"
     ],
     "mac": {
       "category": "public.app-category.productivity",
       "icon": "../icon-512.png",
       "target": [
         "dmg"
-      ]
-    }
+      ],
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "Focus responds to AppleScript and accessibility automation for the session queue."
+      }
+    },
+    "protocols": [
+      {
+        "name": "Focus",
+        "schemes": [
+          "focus"
+        ]
+      }
+    ]
   }
 }
