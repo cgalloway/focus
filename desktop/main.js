@@ -404,6 +404,9 @@ function checkForAppUpdates({ silent = true } = {}) {
   return appUpdate.prepareUpdate({
     currentVersion: app.getVersion(),
     workDir: path.join(app.getPath('userData'), 'updates'),
+    // Electron's net.fetch follows system proxy settings. Fall back to Node's
+    // fetch so a missing binding cannot fail the check before any request.
+    fetchImpl: typeof net.fetch === 'function' ? (url, init) => net.fetch(url, init) : global.fetch,
     onStatus: sendUpdateStatus
   }).then(result => {
     sendUpdateStatus(result);
