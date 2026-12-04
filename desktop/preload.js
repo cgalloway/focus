@@ -19,6 +19,14 @@ contextBridge.exposeInMainWorld('focusAPI', {
   setCompactLayout: (layout) => ipcRenderer.invoke('focus:set-compact-layout', layout),
   showConfetti: () => ipcRenderer.invoke('focus:show-confetti'),
   openExternal: (url) => ipcRenderer.invoke('focus:open-external', url),
+  checkForUpdates: () => ipcRenderer.invoke('focus:check-for-updates'),
+  installUpdate: () => ipcRenderer.invoke('focus:install-update'),
+  onUpdateStatus: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('focus:update-status', listener);
+    return () => ipcRenderer.removeListener('focus:update-status', listener);
+  },
   // focus://add?ids=… arrives here so automation can skip the picker UI.
   onDeepLinkAdd: (callback) => {
     if (typeof callback !== 'function') return () => {};

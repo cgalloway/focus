@@ -1,7 +1,7 @@
 # Builds the macOS desktop app on GitHub's mac runners and publishes the DMG
-# to a fixed "desktop-latest" release, so installing Focus is just: download,
-# open, drag to Applications. Re-runs whenever the desktop shell changes; app
-# source changes also rebuild the bundled interface.
+# (manual install) plus zip/blockmap/latest-mac.yml (in-app auto-update) to a
+# fixed "desktop-latest" release. Re-runs whenever the desktop shell changes;
+# app source changes also rebuild the bundled interface.
 name: Build desktop DMG
 
 on:
@@ -32,12 +32,15 @@ jobs:
         working-directory: desktop
         run: npm ci
 
-      - name: Build DMG (universal — Apple Silicon + Intel)
+      - name: Build DMG + zip (universal — Apple Silicon + Intel)
         working-directory: desktop
         env:
           # No signing certificate on CI; electron-builder ad-hoc signs instead.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npm run dist -- --universal
+          # Generate GitHub updater metadata (latest-mac.yml) without uploading
+          # through electron-builder; softprops publishes the assets below.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run dist -- --universal --publish never
 
       - name: List artifacts
         run: ls -la desktop/dist/
@@ -52,10 +55,16 @@ jobs:
 
             **Install:** download the `.dmg`, open it, drag **Focus** to **Applications**.
 
+            **Update:** Focus checks this release on launch and from **Focus → Check for Updates…**
+            (or Settings → Check for updates). Restart when prompted.
+
             **First launch only:** macOS will warn about an unverified developer.
             Right-click Focus.app → **Open** → **Open**. (On newer macOS: System
             Settings → Privacy & Security → **Open Anyway**.)
 
             The app includes its interface for reliable offline startup.
-            Download the latest release to receive interface updates.
-          files: desktop/dist/*.dmg
+          files: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/*.blockmap
+            desktop/dist/latest-mac.yml

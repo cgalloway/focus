@@ -2,8 +2,10 @@
 
 The desktop app runs its bundled interface, including offline, at the original
 app origin inside Electron. Existing settings, sessions and sync identity stay
-in the same storage location. Website changes require rebuilding the desktop.
-Todoist and Focus Sync continue to use their normal network APIs.
+in the same storage location. Packaged builds check GitHub’s `desktop-latest`
+release for updates on launch (and from **Focus → Check for Updates…**). Website
+changes still require a desktop rebuild/publish. Todoist and Focus Sync continue
+to use their normal network APIs.
 
 Run `npm ci`, then `npm start` to develop or `npm run dist` to build a DMG.
 `copy-app.js` refreshes the bundled interface before each start/build.

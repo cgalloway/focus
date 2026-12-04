@@ -1,3 +1,9 @@
+## 3.0.15 — In-app auto-update
+
+- Check GitHub’s `desktop-latest` release on launch and from **Focus → Check for Updates…** or Settings → **Check for updates**.
+- Download in the background, then offer **Restart now** when ready (`electron-updater`).
+- Publish zip + `latest-mac.yml` alongside the DMG so packaged apps can update without a manual download.
+
 ## 3.0.14 — Accessibility click and scriptable adds
 
 - Enable Chromium’s full renderer accessibility tree so macOS AXPress / System Events clicks on **Add Todoist tasks** open the picker (plain `click` on a native `<button>`, no pointer-only or `isTrusted` gates).
