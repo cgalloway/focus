@@ -8,6 +8,10 @@ test('parseFocusUrl reads ordered Todoist ids from focus://add', () => {
   assert.deepEqual(parseFocusUrl('focus://add?ids='), { action: 'add', ids: [] });
 });
 
+test('parseFocusUrl accepts focus://session', () => {
+  assert.deepEqual(parseFocusUrl('focus://session'), { action: 'session' });
+});
+
 test('parseFocusUrl rejects unrelated schemes and actions', () => {
   assert.equal(parseFocusUrl('https://example.com/add?ids=1'), null);
   assert.equal(parseFocusUrl('focus://remove?ids=1'), null);

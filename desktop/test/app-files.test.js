@@ -23,6 +23,7 @@ test('the packaged desktop app includes the shared file list',()=>{
  assert.ok(pkg.build.files.includes('app-files.js'));
  assert.ok(pkg.build.files.includes('focus-url.js'));
  assert.ok(pkg.build.files.includes('app-update.js'));
+ assert.ok(pkg.build.files.includes('automation-api.js'));
  assert.ok(pkg.build.protocols?.some(p => p.schemes?.includes('focus')));
  assert.equal(pkg.dependencies?.['electron-updater'], undefined);
  assert.ok(pkg.build.publish?.some(p => p.provider === 'github'));

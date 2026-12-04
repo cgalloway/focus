@@ -288,6 +288,91 @@ const base = {
       await ctx.close();
     }
 
+    // J. The Todoist picker is an in-window dialog whose controls stay in the
+    // accessibility tree, and session rows keep stable accessible names.
+    {
+      const extra = { id: 'cs1', content: 'Jaden Pugh · CS1', project_id: 'P1', labels: [], due: { date: new Date().toISOString().slice(0, 10) }, checked: false, is_deleted: false };
+      const { ctx, page, errors } = await boot(browser, { localStorage: base, items: [TASK, extra] });
+      const labels = await page.evaluate(() => {
+        const row = document.querySelector('[data-queue-id="9001"]');
+        return {
+          reorder: row.querySelector('[data-drag-task]').getAttribute('aria-label'),
+          up: row.querySelector('[data-direction="up"]').getAttribute('aria-label'),
+          down: row.querySelector('[data-direction="down"]').getAttribute('aria-label'),
+          remove: row.querySelector('.queue-remove').getAttribute('aria-label'),
+          duration: row.querySelector('[data-edit-duration]').getAttribute('aria-label'),
+          addName: document.getElementById('queueAdd').getAttribute('aria-label')
+        };
+      });
+      assert.strictEqual(labels.addName, 'Add Todoist tasks');
+      assert.strictEqual(labels.reorder, 'Reorder Write the report; use up and down arrow keys');
+      assert.strictEqual(labels.up, 'Move Write the report up');
+      assert.strictEqual(labels.down, 'Move Write the report down');
+      assert.strictEqual(labels.remove, 'Remove Write the report from session');
+      assert.strictEqual(labels.duration, 'Set duration for Write the report');
+      await page.evaluate(task => { itemsById[task.id] = task; allTasks = Object.values(itemsById); }, extra);
+      await page.click('#queueAdd');
+      await page.waitForSelector('#pickerSearch');
+      const dialogInfo = await page.evaluate(() => {
+        const dialog = document.getElementById('workspaceDialog');
+        return {
+          tag: dialog.tagName,
+          role: dialog.getAttribute('role'),
+          modal: dialog.getAttribute('aria-modal'),
+          label: dialog.getAttribute('aria-label'),
+          hidden: dialog.getAttribute('aria-hidden'),
+          inert: dialog.inert,
+          containerInert: document.querySelector('.container').inert,
+          open: dialog.hasAttribute('open'),
+          topLayer: dialog.matches(':modal'),
+          parent: dialog.parentElement === document.body,
+          search: document.getElementById('pickerSearch').getAttribute('aria-label'),
+          done: document.getElementById('pickerDone').getAttribute('aria-label'),
+          searchTag: document.getElementById('pickerSearch').tagName,
+          doneTag: document.getElementById('pickerDone').tagName
+        };
+      });
+      assert.strictEqual(dialogInfo.tag, 'DIV');
+      assert.strictEqual(dialogInfo.role, 'dialog');
+      assert.strictEqual(dialogInfo.modal, 'true');
+      assert.strictEqual(dialogInfo.label, 'Add Todoist tasks');
+      assert.strictEqual(dialogInfo.hidden, null);
+      assert.strictEqual(dialogInfo.inert, false);
+      assert.strictEqual(dialogInfo.containerInert, true);
+      assert.strictEqual(dialogInfo.open, true);
+      assert.strictEqual(dialogInfo.topLayer, false);
+      assert.strictEqual(dialogInfo.parent, true);
+      assert.strictEqual(dialogInfo.search, 'Search Todoist tasks');
+      assert.strictEqual(dialogInfo.searchTag, 'INPUT');
+      assert.strictEqual(dialogInfo.done, 'Done');
+      assert.strictEqual(dialogInfo.doneTag, 'BUTTON');
+      await page.fill('#pickerSearch', 'CS1');
+      const addButton = page.locator('#pickerResults button[aria-label="Add to session: Jaden Pugh · CS1"]');
+      await addButton.waitFor();
+      const tree = await page.locator('#workspaceDialog').ariaSnapshot();
+      assert.match(tree, /Search Todoist tasks/);
+      assert.match(tree, /Add to session: Jaden Pugh · CS1/);
+      assert.match(tree, /Done/);
+      await addButton.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('#pickerResults button[aria-label="Remove from session: Jaden Pugh · CS1"]');
+      assert.strictEqual(await page.evaluate(() => tasks.some(task => String(task.id) === 'cs1')), true);
+      const snapshot = await page.evaluate(() => window.focusSessionSnapshot());
+      assert.deepStrictEqual(snapshot.map(task => task.id), ['9001', 'cs1']);
+      assert.strictEqual(snapshot[1].content, 'Jaden Pugh · CS1');
+      assert.deepStrictEqual(await page.evaluate(() => window.focusAddTasksByIds(['9001', 'cs1', 'missing'])), []);
+      await page.click('#pickerDone');
+      await page.waitForFunction(() => !document.getElementById('workspaceDialog').hasAttribute('open'));
+      assert.strictEqual(await page.evaluate(() => document.querySelector('.container').inert), false);
+      await page.click('#planOpen');
+      await page.waitForSelector('#blockBudget');
+      assert.strictEqual(await page.evaluate(() => document.getElementById('workspaceDialog').getAttribute('aria-labelledby')), 'workspaceDialogTitle');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.getElementById('workspaceDialog').hasAttribute('open'));
+      assert.deepStrictEqual(errors, [], 'no page errors');
+      await ctx.close();
+    }
+
     console.log('all smoke tests passed');
   } finally {
     await browser.close();
