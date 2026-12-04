@@ -60,8 +60,9 @@
         .task-content, .compact-task, .compact-timer,
         .search-input, .search-result-item, .session-action-btn,
         .ctx-btn, .compact-btn, .timer-icon-btn, .empty-cta,
-        .modal-cancel, .modal-save, .break-btn,
-        .timer-edit-modal, .task-order-modal, .shortcuts-modal {
+        .modal-cancel, .modal-save, .break-btn, .rollover-btn,
+        .timer-edit-modal, .task-order-modal, .shortcuts-modal,
+        .task-picker-open, .session-panel, .workspace-dialog {
           -webkit-app-region: no-drag;
         }
 
@@ -771,7 +772,7 @@
                 <!-- Bumped with every release, in lockstep with sw.js's
                      CACHE_VERSION, so this always names the build actually
                      running on this device. -->
-                <div class="app-version">Focus 3.0.11 · Your space for meaningful work</div>
+                <div class="app-version">Focus 3.0.14 · Your space for meaningful work</div>
             </div>
             <div class="focus-screen" id="focusScreen">
                 <div class="focus-header">
@@ -899,10 +900,10 @@
         </div>
     </div>
     <div class="toast-container" id="toastContainer"><div class="toast-pill" id="toastPill"></div></div>
-    <div class="rollover-prompt" id="rolloverPrompt">
-        <span>New day — refresh with today's tasks?</span>
-        <button class="rollover-btn primary" id="rolloverLoadBtn">Load today</button>
-        <button class="rollover-btn" id="rolloverDismissBtn">Keep as is</button>
+    <div class="rollover-prompt" id="rolloverPrompt" role="group" aria-label="New day — refresh with today's tasks?" aria-hidden="true">
+        <span id="rolloverPromptLabel">New day — refresh with today's tasks?</span>
+        <button type="button" class="rollover-btn primary" id="rolloverLoadBtn" aria-label="Load today">Load today</button>
+        <button type="button" class="rollover-btn" id="rolloverDismissBtn" aria-label="Keep as is">Keep as is</button>
     </div>
     <div class="break-overlay" id="breakOverlay">
         <div class="break-modal">
@@ -2474,14 +2475,29 @@
         // calendar day, offer a gentle one-click refresh. Never silently
         // mutates or clears the session — the user stays in control.
         let _rolloverPromptedFor = null;
+        function showRolloverPrompt() {
+            const prompt = $('rolloverPrompt');
+            prompt.classList.add('visible');
+            prompt.removeAttribute('aria-hidden');
+            prompt.inert = false;
+        }
+        function hideRolloverPrompt() {
+            const prompt = $('rolloverPrompt');
+            prompt.classList.remove('visible');
+            prompt.setAttribute('aria-hidden', 'true');
+            prompt.inert = false;
+        }
         function checkDayRollover() {
             if (!apiToken || tasks.length === 0 || !sessionDay) return;
             const today = localDateKey();
             if (sessionDay === today) return;
             if (isCompact) return; // retry on expand/next poll — prompt is hidden in pill mode
             if (_rolloverPromptedFor === today) return;
+            // Never block the Todoist picker or other session controls: this is
+            // a non-modal bottom pill, dismissible via accessibility click.
+            if ($('workspaceDialog')?.open) return;
             _rolloverPromptedFor = today;
-            $('rolloverPrompt').classList.add('visible');
+            showRolloverPrompt();
         }
 
         function clearAllSessionTasks() {
@@ -3696,13 +3712,15 @@
         filterSelect.addEventListener('change', () => { selectedFilter = filterSelect.value; localStorage.setItem('todoist_filter', selectedFilter); });
         // Day-rollover prompt actions. 'Keep as is' confirms the session for
         // today so it won't nag again this day, even across restarts.
+        // Plain click handlers (no pointer-only / isTrusted checks) so AXPress
+        // and keyboard activation can dismiss the prompt.
         $('rolloverDismissBtn').addEventListener('click', () => {
-            $('rolloverPrompt').classList.remove('visible');
+            hideRolloverPrompt();
             sessionDay = localDateKey();
             persistSession();
         });
         $('rolloverLoadBtn').addEventListener('click', async () => {
-            $('rolloverPrompt').classList.remove('visible');
+            hideRolloverPrompt();
             const synced = await syncNow(); // false when the network fetch failed
             if (!synced) {
                 // Offline / sync failure: leave sessionDay stale and re-arm the

@@ -66,7 +66,20 @@ module.exports = async win => {
       renderCurrentTask(); armTimerForArrival(false,false);
       const result={};
       await open();
-      result.open={native:$('workspaceDialog') instanceof HTMLDialogElement,open:$('workspaceDialog').open,focus:document.activeElement.id,scope:$('pickerScope').value,rows:rows()};
+      result.open={
+        native:$('workspaceDialog') instanceof HTMLDialogElement,
+        open:$('workspaceDialog').open,
+        focus:document.activeElement.id,
+        scope:$('pickerScope').value,
+        rows:rows(),
+        queueAddTag:$('queueAdd').tagName,
+        queueAddType:$('queueAdd').type,
+        queueAddLabel:$('queueAdd').getAttribute('aria-label'),
+        group:$('todoistTaskPicker')?.getAttribute('aria-label'),
+        searchLabel:$('pickerSearch')?.getAttribute('aria-label'),
+        doneLabel:$('pickerDone')?.getAttribute('aria-label') || $('pickerDone')?.textContent,
+        addLabel:button('picker-today')?.getAttribute('aria-label')
+      };
       result.escaped={text:button('picker-html').querySelector('strong').textContent,images:$('pickerResults').querySelectorAll('img').length,injected:!!window.pickerInjected};
       result.search={};
       for(const [key,value] of Object.entries({title:'Saturday',project:'Baseball coaching',label:'gear'})) { search(value); result.search[key]=rows(); }
@@ -129,6 +142,17 @@ module.exports = async win => {
       result.first={ids:tasks.map(t=>t.id),focused:currentTask()?.id,seconds:timerSeconds,initial:initialTimerSeconds,running:timerRunning};
       await close();
 
+      // Scriptable adds (focus://add / focusAddTasksByIds) skip the picker UI.
+      tasks=[]; currentIndex=0;
+      result.deepLink={added:focusAddTasksByIds(['picker-today','picker-future','picker-today','missing']),ids:tasks.map(t=>t.id)};
+
+      // AXPress-style activation: a trusted click with detail 0 must open the picker.
+      const axClick=new MouseEvent('click',{bubbles:true,cancelable:true,detail:0});
+      $('queueAdd').dispatchEvent(axClick);
+      await nextTurn();
+      result.axOpen=$('workspaceDialog').open;
+      if ($('workspaceDialog').open) await close();
+
       // Saved tasks remain useful offline and after a failed refresh.
       setOnline(false); const callsBeforeOffline=refreshCount;
       await open(); result.offline={rows:rows(),status:$('pickerStatus').textContent,disabled:$('pickerRefresh').disabled,noRefresh:refreshCount===callsBeforeOffline};
@@ -156,7 +180,13 @@ module.exports = async win => {
     })()`);
     assert.deepEqual(result.open, {
       native: true, open: true, focus: 'pickerSearch', scope: 'today',
-      rows: ['picker-today', 'picker-overdue', 'picker-html', 'picker-current']
+      rows: ['picker-today', 'picker-overdue', 'picker-html', 'picker-current'],
+      queueAddTag: 'BUTTON', queueAddType: 'button',
+      queueAddLabel: 'Add existing Todoist tasks to your session',
+      group: 'Add Todoist tasks',
+      searchLabel: 'Search Todoist tasks',
+      doneLabel: 'Done',
+      addLabel: 'Add to session: Call families'
     });
     assert.deepEqual(result.escaped, { text: 'Review <img src=x onerror="window.pickerInjected=true"> & "notes"', images: 0, injected: false });
     assert.deepEqual(result.search.title, ['picker-future']);
@@ -177,6 +207,8 @@ module.exports = async win => {
     assert.deepEqual(result.done, { open: false, focus: 'queueAdd' });
     assert.deepEqual(result.removedFocus, { focus: 'pickerSearch', removed: true, completionAttempts: 0, ids: ['picker-current', 'picker-today'] });
     assert.deepEqual(result.first, { ids: ['picker-today'], focused: 'picker-today', seconds: 1020, initial: 1020, running: false });
+    assert.deepEqual(result.deepLink, { added: ['picker-today', 'picker-future'], ids: ['picker-today', 'picker-future'] });
+    assert.equal(result.axOpen, true);
     assert.ok(result.offline.rows.includes('picker-today'));
     assert.match(result.offline.status, /saved tasks/);
     assert.equal(result.offline.disabled, true);

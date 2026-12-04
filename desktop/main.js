@@ -4,10 +4,19 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
+// Chromium only advertises a working AXPress for web buttons in extended
+// accessibility mode. Without this, System Events can find the Add Todoist
+// tasks button and "click" it with no error while the page never receives a
+// click. Force the full renderer accessibility tree for VoiceOver / osascript.
+app.commandLine.appendSwitch('force-renderer-accessibility');
+
 // The origin the bundled interface is served at. It must stay the URL of the
 // deployed web app: local storage (settings, session, sync identity) is keyed
 // to this origin, so changing it would orphan existing data.
 const APP_URL = 'https://cgalloway.github.io/focus/';
+
+// focus://add?ids=<todoistId>,<todoistId> — scriptable session adds without UI.
+const { parseFocusUrl, focusUrlFromArgv } = require('./focus-url');
 
 const NORMAL = { width: 1120, height: 820, minWidth: 380, minHeight: 600 };
 const COMPACT = { width: 480, height: 80 };
@@ -22,6 +31,26 @@ let isCompactMode = false;
 let compactBounds = null; // the user's chosen size for the minimal bar
 let compactAnchorX = null; // left edge the user chose for the bar
 let compactFittedX = null; // left edge last set by fit-compact-content
+let pendingFocusUrl = null;
+
+function deliverFocusUrl(raw) {
+  const parsed = parseFocusUrl(raw);
+  if (!parsed) return;
+  if (!win || win.isDestroyed()) {
+    pendingFocusUrl = raw;
+    return;
+  }
+  pendingFocusUrl = null;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  if (parsed.action === 'add' && parsed.ids.length) {
+    win.webContents.send('focus:deep-link-add', parsed.ids);
+  }
+}
+function flushPendingFocusUrl() {
+  if (pendingFocusUrl) deliverFocusUrl(pendingFocusUrl);
+}
 
 // The compact bar's size/position survives relaunches.
 const statePath = () => path.join(app.getPath('userData'), 'window-state.json');
@@ -103,6 +132,7 @@ function createWindow() {
   });
 
   win.loadURL(APP_URL).catch(err => console.error('Focus load failed', err));
+  win.webContents.on('did-finish-load', flushPendingFocusUrl);
   win.webContents.on('will-navigate', (event, url) => {
     if (!isAppPage(url)) { event.preventDefault(); openExternal(url); }
   });
@@ -281,14 +311,37 @@ handle('focus:show-confetti', () => {
 
 // ---- App lifecycle ----------------------------------------------------------
 
+// Register before ready so a cold-launch focus:// URL is not dropped on macOS.
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  deliverFocusUrl(url);
+});
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  // Dev launches pass the script path as argv[1]; packaged apps omit it.
+  if (process.defaultApp) {
+    if (process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient('focus', process.execPath, [path.resolve(process.argv[1])]);
+    }
+  } else {
+    app.setAsDefaultProtocolClient('focus');
+  }
+
+  const launchUrl = focusUrlFromArgv(process.argv);
+  if (launchUrl) pendingFocusUrl = launchUrl;
+
+  app.on('second-instance', (_event, argv) => {
+    const url = focusUrlFromArgv(argv);
+    if (url) deliverFocusUrl(url);
+    else if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
   });
 
   app.whenReady().then(() => {
+    if (typeof app.setAccessibilitySupportEnabled === 'function') {
+      app.setAccessibilitySupportEnabled(true);
+    }
     const bundled = new Set(require('./app-files.js'));
     protocol.handle('https', request => {
       const url = new URL(request.url);
