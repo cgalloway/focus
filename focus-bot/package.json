@@ -1,0 +1,20 @@
+{
+  "name": "focus-bot",
+  "private": true,
+  "type": "module",
+  "description": "Grok bot for Carl's Focus app — manage the live session and Todoist tasks",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "dev": "agent-sdk dev",
+    "test": "node test/focus-sync-codec.test.js",
+    "validate": "agent-sdk validate --dir ."
+  },
+  "dependencies": {
+    "@grok/agent-sdk": "^0.7.4",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "typescript": "6.0.3"
+  }
+}
