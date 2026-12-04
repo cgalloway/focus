@@ -169,6 +169,10 @@
         .cancel-btn.hidden { display: none; }
         .help-text { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6; }
         .app-version { margin-top: 1.25rem; text-align: center; font-size: 0.75rem; color: var(--text-secondary); opacity: 0.8; }
+        .app-update { margin-top: 0.75rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.45rem; }
+        .app-update[hidden] { display: none !important; }
+        #appUpdateStatus { font-size: 0.75rem; color: var(--text-secondary); line-height: 1.4; max-width: 22rem; }
+        #checkUpdateBtn, #installUpdateBtn { font-size: 0.75rem; padding: 0.35rem 0.8rem; }
         .help-text a { color: var(--accent); text-decoration: none; }
         .focus-screen { display: none; text-align: center; }
         .focus-screen.active { display: block; }
@@ -772,7 +776,12 @@
                 <!-- Bumped with every release, in lockstep with sw.js's
                      CACHE_VERSION, so this always names the build actually
                      running on this device. -->
-                <div class="app-version">Focus 3.0.14 · Your space for meaningful work</div>
+                <div class="app-version">Focus 3.0.15 · Your space for meaningful work</div>
+                <div class="app-update" id="appUpdate" hidden>
+                    <span id="appUpdateStatus" role="status"></span>
+                    <button type="button" class="session-action-btn" id="checkUpdateBtn">Check for updates</button>
+                    <button type="button" class="session-action-btn" id="installUpdateBtn" hidden>Restart to update</button>
+                </div>
             </div>
             <div class="focus-screen" id="focusScreen">
                 <div class="focus-header">
@@ -1752,6 +1761,27 @@
                     const version = await focusBridge.getVersion();
                     document.querySelector('.app-version').textContent = `Focus ${version} · Your space for meaningful work`;
                 } catch (error) { console.warn('Could not read app version', error); }
+            }
+            // Desktop-only: in-app updates from the GitHub desktop-latest release.
+            if (focusBridge?.checkForUpdates) {
+                const updateWrap = $('appUpdate');
+                const updateStatus = $('appUpdateStatus');
+                const checkBtn = $('checkUpdateBtn');
+                const installBtn = $('installUpdateBtn');
+                updateWrap.hidden = false;
+                const showUpdate = payload => {
+                    if (!payload) return;
+                    updateStatus.textContent = payload.message || '';
+                    installBtn.hidden = payload.state !== 'ready';
+                    checkBtn.disabled = payload.state === 'checking' || payload.state === 'downloading';
+                };
+                focusBridge.onUpdateStatus?.(showUpdate);
+                checkBtn.addEventListener('click', async () => {
+                    checkBtn.disabled = true;
+                    try { showUpdate(await focusBridge.checkForUpdates()); }
+                    finally { checkBtn.disabled = false; }
+                });
+                installBtn.addEventListener('click', () => focusBridge.installUpdate?.());
             }
             // Restore persisted item store FIRST so allTasks is available instantly
             // (Manage Tasks opens without any network wait, even offline).

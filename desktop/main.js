@@ -1,8 +1,9 @@
 // Bundled UI at the original origin preserves existing user data.
-const { app, BrowserWindow, ipcMain, shell, safeStorage, screen, Menu, protocol, net } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, safeStorage, screen, Menu, protocol, net, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
+const { autoUpdater } = require('electron-updater');
 
 // Chromium only advertises a working AXPress for web buttons in extended
 // accessibility mode. Without this, System Events can find the Add Todoist
@@ -309,6 +310,117 @@ handle('focus:show-confetti', () => {
   overlayWin.on('closed', () => { overlayWin = null; });
 });
 
+// ---- Auto-update (GitHub Releases / desktop-latest) -------------------------
+
+let updateCheckInFlight = false;
+let updateDownloaded = false;
+
+function sendUpdateStatus(payload) {
+  if (win && !win.isDestroyed()) win.webContents.send('focus:update-status', payload);
+}
+
+function checkForAppUpdates({ silent = true } = {}) {
+  if (!app.isPackaged) {
+    sendUpdateStatus({ state: 'dev', message: 'Updates are available in the packaged Mac app.' });
+    return Promise.resolve({ state: 'dev' });
+  }
+  if (updateCheckInFlight) return Promise.resolve({ state: 'checking' });
+  updateCheckInFlight = true;
+  sendUpdateStatus({ state: 'checking', message: 'Checking for updates…' });
+  return autoUpdater.checkForUpdates()
+    .then(result => {
+      const version = result?.updateInfo?.version;
+      if (!version || version === app.getVersion()) {
+        const payload = { state: 'current', message: `Focus ${app.getVersion()} is up to date.`, version: app.getVersion() };
+        sendUpdateStatus(payload);
+        if (!silent) {
+          dialog.showMessageBox(win || undefined, {
+            type: 'info',
+            message: 'You’re up to date',
+            detail: `Focus ${app.getVersion()} is the latest release.`,
+            buttons: ['OK']
+          }).catch(() => {});
+        }
+        return payload;
+      }
+      return { state: 'available', version };
+    })
+    .catch(error => {
+      const payload = { state: 'error', message: error?.message || 'Couldn’t check for updates.' };
+      sendUpdateStatus(payload);
+      if (!silent) {
+        dialog.showMessageBox(win || undefined, {
+          type: 'warning',
+          message: 'Update check failed',
+          detail: payload.message,
+          buttons: ['OK']
+        }).catch(() => {});
+      }
+      return payload;
+    })
+    .finally(() => { updateCheckInFlight = false; });
+}
+
+function setupAutoUpdater() {
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  // Public GitHub release assets on the desktop-latest tag (see build-desktop.yml).
+  autoUpdater.allowDowngrade = false;
+
+  autoUpdater.on('checking-for-update', () => {
+    sendUpdateStatus({ state: 'checking', message: 'Checking for updates…' });
+  });
+  autoUpdater.on('update-available', info => {
+    sendUpdateStatus({
+      state: 'available',
+      version: info.version,
+      message: `Downloading Focus ${info.version}…`
+    });
+  });
+  autoUpdater.on('update-not-available', () => {
+    sendUpdateStatus({
+      state: 'current',
+      version: app.getVersion(),
+      message: `Focus ${app.getVersion()} is up to date.`
+    });
+  });
+  autoUpdater.on('error', error => {
+    sendUpdateStatus({ state: 'error', message: error?.message || 'Update failed.' });
+  });
+  autoUpdater.on('download-progress', progress => {
+    sendUpdateStatus({
+      state: 'downloading',
+      percent: Math.round(progress.percent || 0),
+      message: `Downloading update… ${Math.round(progress.percent || 0)}%`
+    });
+  });
+  autoUpdater.on('update-downloaded', info => {
+    updateDownloaded = true;
+    sendUpdateStatus({
+      state: 'ready',
+      version: info.version,
+      message: `Focus ${info.version} is ready to install.`
+    });
+    dialog.showMessageBox(win || undefined, {
+      type: 'info',
+      message: `Focus ${info.version} is ready`,
+      detail: 'Restart Focus to install the update. Your session and settings are kept.',
+      buttons: ['Restart now', 'Later'],
+      defaultId: 0,
+      cancelId: 1
+    }).then(({ response }) => {
+      if (response === 0) autoUpdater.quitAndInstall();
+    }).catch(() => {});
+  });
+}
+
+handle('focus:check-for-updates', () => checkForAppUpdates({ silent: false }));
+handle('focus:install-update', () => {
+  if (!updateDownloaded) return false;
+  autoUpdater.quitAndInstall();
+  return true;
+});
+
 // ---- App lifecycle ----------------------------------------------------------
 
 // Register before ready so a cold-launch focus:// URL is not dropped on macOS.
@@ -352,11 +464,33 @@ if (!app.requestSingleInstanceLock()) {
       return net.fetch(request, { bypassCustomProtocolHandlers: true });
     });
     loadWindowState();
+    setupAutoUpdater();
     // Standard Edit/Window menus so copy, paste and Cmd+W behave natively.
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }
+      {
+        role: 'appMenu',
+        submenu: [
+          { role: 'about' },
+          {
+            label: 'Check for Updates…',
+            click: () => checkForAppUpdates({ silent: false })
+          },
+          { type: 'separator' },
+          { role: 'services' },
+          { type: 'separator' },
+          { role: 'hide' },
+          { role: 'hideOthers' },
+          { role: 'unhide' },
+          { type: 'separator' },
+          { role: 'quit' }
+        ]
+      },
+      { role: 'editMenu' },
+      { role: 'windowMenu' }
     ]));
     createWindow();
+    // Quiet background check a few seconds after launch.
+    setTimeout(() => checkForAppUpdates({ silent: true }), 4000);
     app.on('activate', () => { if (!win) createWindow(); });
   });
 
