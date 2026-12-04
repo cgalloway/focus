@@ -1,7 +1,7 @@
 {
   "name": "focus-desktop",
   "productName": "Focus",
-  "version": "3.0.15",
+  "version": "3.0.16",
   "description": "Focus — Todoist focus timer (macOS desktop shell)",
   "author": "Carl Galloway",
   "main": "main.js",

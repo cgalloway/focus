@@ -780,7 +780,7 @@
                 <!-- Bumped with every release, in lockstep with sw.js's
                      CACHE_VERSION, so this always names the build actually
                      running on this device. -->
-                <div class="app-version">Focus 3.0.15 · Your space for meaningful work</div>
+                <div class="app-version">Focus 3.0.16 · Your space for meaningful work</div>
                 <div class="app-update" id="appUpdate" hidden>
                     <span id="appUpdateStatus" role="status"></span>
                     <button type="button" class="session-action-btn" id="checkUpdateBtn">Check for updates</button>
@@ -1645,7 +1645,7 @@
         // clone (no string round trip) with no such quota. localStorage remains
         // the fallback where IndexedDB is missing or refuses to open, and the
         // legacy copy is read once and migrated on the next successful write.
-        const IDB_NAME = 'focus', IDB_STORE = 'kv', IDB_ITEMS_KEY = 'items';
+        const IDB_NAME = 'focus', IDB_STORE = 'kv', IDB_ITEMS_KEY = 'items', IDB_TOKEN_KEY = 'items_sync_token';
         const LS_ITEMS = 'todoist_items_v1';
         let _idb = null, _idbFailed = false;
         function openItemDb() {
@@ -1680,12 +1680,13 @@
                 } catch (e) { resolve(undefined); }
             }));
         }
-        function idbSet(key, value) {
+        function idbSetMany(entries) {
             return openItemDb().then(db => new Promise((resolve, reject) => {
                 if (!db) return reject(new Error('IndexedDB unavailable'));
                 try {
                     const tx = db.transaction(IDB_STORE, 'readwrite');
-                    tx.objectStore(IDB_STORE).put(value, key);
+                    const store = tx.objectStore(IDB_STORE);
+                    for (const [k, v] of entries) store.put(v, k);
                     tx.oncomplete = () => resolve(true);
                     tx.onerror = tx.onabort = () => reject(tx.error || new Error('IndexedDB write failed'));
                 } catch (e) { reject(e); }
@@ -1695,26 +1696,36 @@
         // The sync token is only meaningful alongside the items it describes: a
         // token newer than the stored items would make the next incremental
         // sync build on a store that is missing changes. So the token is written
-        // after the items land, and never on its own unless the last items write
-        // succeeded.
+        // atomically alongside items in IndexedDB (and mirrored to localStorage)
+        // and never trusted on restore unless both match.
         let _itemsPersisted = false;
+        let _itemsInIdb = false;
         function persistSyncToken(tok = syncToken) {
             if (!_itemsPersisted) return;
             try {
                 localStorage.setItem('todoist_sync_token_v1', tok || '');
                 if (currentUserId) localStorage.setItem('todoist_user_id', String(currentUserId));
             } catch (e) { /* best effort */ }
+            if (_itemsInIdb) {
+                _persistChain = _persistChain
+                    .then(() => idbSetMany([[IDB_TOKEN_KEY, tok || '']]))
+                    .catch(() => {});
+            }
         }
         // Writes are serialised so two rapid persists can't land out of order.
         let _persistChain = Promise.resolve();
         function persistItemStore() {
             const tok = syncToken;
             _persistChain = _persistChain
-                .then(() => idbSet(IDB_ITEMS_KEY, itemsById))
+                .then(() => idbSetMany([[IDB_ITEMS_KEY, itemsById], [IDB_TOKEN_KEY, tok || '']]))
                 .then(() => {
                     _itemsPersisted = true;
+                    _itemsInIdb = true;
                     try { localStorage.removeItem(LS_ITEMS); } catch (e) {} // legacy copy migrated
-                    persistSyncToken(tok);
+                    try {
+                        localStorage.setItem('todoist_sync_token_v1', tok || '');
+                        if (currentUserId) localStorage.setItem('todoist_user_id', String(currentUserId));
+                    } catch (e) { /* best effort */ }
                 })
                 .catch(() => {
                     // No IndexedDB: the old path, best effort. On quota failure
@@ -1723,6 +1734,7 @@
                     try {
                         localStorage.setItem(LS_ITEMS, JSON.stringify(itemsById));
                         _itemsPersisted = true;
+                        _itemsInIdb = false;
                         persistSyncToken(tok);
                     } catch (e) { _itemsPersisted = false; }
                 });
@@ -1730,28 +1742,41 @@
         }
         async function restoreItemStore() {
             try {
-                const tok = localStorage.getItem('todoist_sync_token_v1');
+                const tok = localStorage.getItem('todoist_sync_token_v1') || '';
                 const uid = localStorage.getItem('todoist_user_id');
                 if (uid) currentUserId = uid;
-                let stored = await idbGet(IDB_ITEMS_KEY);
-                if (stored === undefined || stored === null) {
-                    // First launch on this build, or IndexedDB unavailable: the
-                    // legacy localStorage copy (migrated on the next persist).
-                    const raw = localStorage.getItem(LS_ITEMS);
-                    if (raw) stored = JSON.parse(raw);
+                const [idbItems, idbTok] = await Promise.all([idbGet(IDB_ITEMS_KEY), idbGet(IDB_TOKEN_KEY)]);
+                let legacyItems = null;
+                const raw = localStorage.getItem(LS_ITEMS);
+                if (raw) {
+                    try { legacyItems = JSON.parse(raw); } catch (e) { /* ignore corrupt legacy */ }
                 }
-                if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
-                    itemsById = stored;
+                const validObj = v => v && typeof v === 'object' && !Array.isArray(v);
+                if (validObj(idbItems) && typeof idbTok === 'string' && idbTok && (!tok || idbTok === tok)) {
+                    itemsById = idbItems;
                     _itemsPersisted = true;
-                    syncToken = tok || null;
+                    _itemsInIdb = true;
+                    syncToken = idbTok;
+                } else if (validObj(legacyItems)) {
+                    // Legacy localStorage copy (first migration or written by a
+                    // localStorage-only build). If an older IDB snapshot also
+                    // exists, drop syncToken so the next sync reconciles fully.
+                    itemsById = legacyItems;
+                    _itemsPersisted = true;
+                    _itemsInIdb = false;
+                    syncToken = validObj(idbItems) ? null : (tok || null);
                 } else {
-                    // No items anywhere: ignore any stray token so the first sync
-                    // is a full one rather than a delta against nothing.
-                    itemsById = {}; syncToken = null;
+                    // Empty store, or an unverified/stale IDB snapshot whose token
+                    // does not match localStorage — never pair stale items with a
+                    // newer delta token; force a clean full sync.
+                    itemsById = {};
+                    _itemsPersisted = false;
+                    _itemsInIdb = false;
+                    syncToken = null;
                 }
             } catch (e) {
                 // Corrupt storage — start fresh (will trigger a full sync)
-                itemsById = {}; syncToken = null;
+                itemsById = {}; _itemsPersisted = false; _itemsInIdb = false; syncToken = null;
             }
         }
         function populateFilterSelect() {
@@ -1942,6 +1967,7 @@
         let syncToken = null; // null means "no stored token → use *"
         let _syncPromise = null;   // the running syncNow(); concurrent callers share it
         let _syncInFlight = false; // mirror for desktop smoke / workspace refresh
+        let _syncInFlightFull = false;
         // Consecutive failures drive an exponential backoff so an outage (or a
         // revoked token) doesn't turn the polls into a request storm.
         let _syncFailures = 0, _syncBackoffUntil = 0, _authError = false;
@@ -2074,9 +2100,9 @@
         // Background poll: sync every 45 seconds and merge changes into the
         // session. Only re-renders the Manage Tasks list when no drag is active
         // so we don't interrupt the user mid-reorder.
-        async function refreshTaskData() {
+        async function refreshTaskData(opts) {
             if (!apiToken || document.visibilityState !== 'visible') return;
-            if (!await syncNow()) return;
+            if (!await syncNow(opts)) return;
             allTasks = Object.values(itemsById);
             applyItemsToSession();
             trySessionRefill(); // restore remote-session tasks whose bodies just arrived
@@ -2517,13 +2543,18 @@
         // opts.force skips the failure backoff — for things the user just asked for.
         const taskSyncStatus = { lastSuccess: 0, attemptedAt: 0, error: false };
         function syncNow(opts) {
-            if (_syncPromise) return _syncPromise;
             const force = !!(opts && opts.force);
+            const full = !!(opts && opts.full);
+            if (_syncPromise) {
+                if (!full || _syncInFlightFull) return _syncPromise;
+                return _syncPromise.then(() => syncNow({ force: true, full: true }));
+            }
             if (!force && Date.now() < _syncBackoffUntil) return Promise.resolve(false);
             taskSyncStatus.attemptedAt = Date.now();
             window.refreshWorkspace?.();
             _syncInFlight = true;
-            _syncPromise = _doSync(syncToken || '*')
+            _syncInFlightFull = full;
+            _syncPromise = _doSync(full ? '*' : (syncToken || '*'))
                 .then(ok => {
                     taskSyncStatus.error = !ok;
                     if (ok) taskSyncStatus.lastSuccess = Date.now();
@@ -2532,6 +2563,7 @@
                 .finally(() => {
                     _syncPromise = null;
                     _syncInFlight = false;
+                    _syncInFlightFull = false;
                     window.refreshWorkspace?.();
                 });
             return _syncPromise;
@@ -2609,11 +2641,14 @@
             // Projects ride the same call, incrementally. This replaced two extra
             // requests per launch (paginated REST plus a full projects sync) that
             // also re-ran every time Settings was opened.
+            const droppedProjects = new Set();
             if (Array.isArray(data.projects) && (data.projects.length || data.full_sync || token === '*')) {
                 if (data.full_sync || token === '*') projects = {};
                 data.projects.forEach(p => {
                     if (!p || !p.id) return;
                     if (p.is_deleted || p.is_archived) {
+                        droppedProjects.add(String(p.id));
+                        if (p.v2_id) droppedProjects.add(String(p.v2_id));
                         delete projects[String(p.id)];
                         if (p.v2_id) delete projects[p.v2_id];
                         return;
@@ -2641,6 +2676,11 @@
                     }
                 });
             }
+            if (droppedProjects.size) {
+                Object.keys(itemsById).forEach(id => {
+                    if (droppedProjects.has(String(itemsById[id]?.project_id))) delete itemsById[id];
+                });
+            }
 
             // An older read must not undo a completion acknowledged while it
             // was in flight. A later sync may legitimately return the next
@@ -2656,7 +2696,7 @@
             // Only rewrite the item store when something in it changed. An idle
             // 45s delta returns no items, and re-serialising every task for it
             // was the biggest recurring main-thread cost in the app.
-            const itemsChanged = data.full_sync || token === '*' || data.items.length > 0;
+            const itemsChanged = data.full_sync || token === '*' || data.items.length > 0 || droppedProjects.size > 0;
             if (itemsChanged) persistItemStore(); else persistSyncToken();
             _syncSucceededThisRun = true;
             return true;
@@ -3600,19 +3640,26 @@
             }
         });
 
-        async function loadAllTasks() {
+        async function loadAllTasks(opts) {
             // Sync API returns items with all fields (v2_id, day_order, responsible_uid,
             // etc.) — no separate REST pagination loop or decoration pass needed.
-            await syncNow();
+            await syncNow(opts);
             allTasks = Object.values(itemsById);
         }
 
+        function taskDueDateKey(task) {
+            const raw = task && task.due && task.due.date;
+            if (!raw) return '';
+            if (/(?:[Zz]|[+-]\d{2}:?\d{2})$/.test(raw)) {
+                const parsed = new Date(raw);
+                if (!Number.isNaN(parsed.getTime())) return localDateKey(parsed);
+            }
+            return String(raw).slice(0, 10);
+        }
+
         function isTodayOrOverdue(task) {
-            if (!task.due || !task.due.date) return false;
-            // Handle both date-only ("YYYY-MM-DD") and datetime ("YYYY-MM-DDTHH:mm:ss") values.
-            const dueDate = new Date(task.due.date.slice(0, 10) + 'T00:00:00');
-            const today = new Date(); today.setHours(0, 0, 0, 0);
-            return dueDate.getTime() <= today.getTime();
+            const dueKey = taskDueDateKey(task);
+            return !!dueKey && dueKey <= localDateKey();
         }
 
         // Sort key matching Todoist's Today view order. day_order < 0 means
