@@ -1,3 +1,10 @@
+## 3.0.20 — Session automation by name, and one scrollbar
+
+- Add `GET/POST /add?q=` so a bot can queue open Todoist tasks by content match, with `notFound` and `ambiguous` results when a query is missing or tied.
+- Add `GET /remove`, `GET /clear`, and `GET /reorder` for full session control without the UI.
+- Include each task’s Todoist `minutes` and a `totalMinutes` total on every automation `tasks` payload.
+- Keep the desktop Focus window to one vertical scroller: the session queue, not the page and the queue together.
+
 ## 3.0.19 — Check for Updates can reach GitHub
 
 - The update check called a missing `fetchImpl` and showed “fetchImpl is not a function” before any download. It now uses Electron’s network fetch.

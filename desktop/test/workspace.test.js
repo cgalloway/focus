@@ -1,6 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {plan, estimate} = require('../../workspace-core');
+const {plan, estimate, todoistMinutes, pickTaskByQuery} = require('../../workspace-core');
 const day = '2026-09-04';
 const task = (id, minutes, extra={})=>({id,content:id,duration:{unit:'minute',amount:minutes},...extra});
 test('planner prioritizes urgency then priority while respecting the budget',()=>{
@@ -31,4 +31,27 @@ test('Todoist duration takes precedence over the ten-minute fallback',()=>{
  assert.equal(estimate({id:'a',duration:{unit:'day',amount:1}},{}),999);
  assert.equal(estimate(task('a',35),{a:{minutes:7}}),7);
  assert.equal(plan([{id:'a'},{id:'b'}],{},20,day).length,2);
+});
+
+test('todoistMinutes reports only the Todoist duration',()=>{
+ assert.equal(todoistMinutes(task('a',35)),35);
+ assert.equal(todoistMinutes({id:'a'}),null);
+ assert.equal(todoistMinutes({id:'a',duration:{unit:'day',amount:1}}),999);
+ assert.equal(todoistMinutes(task('a',0)),null);
+});
+
+test('pickTaskByQuery prefers today or overdue and reports ambiguous matches',()=>{
+ const tasks=[
+  {id:'1',content:'Reply later',due:{date:'2026-09-10'}},
+  {id:'2',content:'Reply today',due:{date:day}},
+  {id:'3',content:'Morning Routine',due:{date:day}},
+  {id:'4',content:'Reply overdue',due:{date:'2026-09-01'}}
+ ];
+ assert.equal(pickTaskByQuery('Morning',tasks,{todayKey:day}).task.id,'3');
+ assert.equal(pickTaskByQuery('missing',tasks,{todayKey:day}).status,'notFound');
+ const ambiguous=pickTaskByQuery('Reply',tasks,{todayKey:day});
+ assert.equal(ambiguous.status,'ambiguous');
+ assert.deepEqual(ambiguous.matches.map(item=>item.id),['2','4']);
+ assert.equal(pickTaskByQuery('Morning',tasks,{todayKey:day,sessionIds:new Set(['3'])}).status,'skip');
+ assert.equal(pickTaskByQuery('later',tasks,{todayKey:day}).task.id,'1');
 });

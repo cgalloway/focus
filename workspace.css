@@ -13,8 +13,24 @@
 body:not(.compact-mode), html.is-web body:not(.compact-mode) {
   background:var(--bg); padding:40px 36px 20px; justify-content:flex-start; align-items:center;
   font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size:14px;
+  height:100vh; height:100dvh; overflow:hidden; box-sizing:border-box;
 }
-body:not(.compact-mode) .container { max-width:1160px; }
+body:not(.compact-mode) .container {
+  max-width:1160px; height:100%; max-height:100%; min-height:0;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+body:not(.compact-mode) .full-view {
+  flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow:hidden;
+}
+body:not(.compact-mode) #focusScreen.active {
+  flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow:hidden;
+}
+body:not(.compact-mode) .workspace-heading,
+body:not(.compact-mode) .focus-header,
+body:not(.compact-mode) .workspace-footer { flex-shrink:0; }
+body:not(.compact-mode) .workspace-grid {
+  flex:1 1 auto; min-height:0; overflow:hidden;
+}
 button,input,textarea,select {font:inherit;}
 button {touch-action:manipulation;}
 button:focus-visible,a:focus-visible,[role=button]:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid var(--accent);outline-offset:4px;}
@@ -37,9 +53,9 @@ button:disabled {cursor:not-allowed;opacity:.45;}
 .ws-button svg {height:16px;width:16px;flex-shrink:0;}
 .ws-button:hover {filter:brightness(.96);}
 .ws-button.quiet {background:var(--card-bg);border-color:var(--border);color:var(--text);}
-.workspace-grid {display:grid;grid-template-columns:minmax(0,1.45fr) minmax(290px,1fr);grid-template-areas:"focus session" "momentum session";gap:20px;text-align:left;align-items:stretch;}
-.workspace-grid>.focus-card {grid-area:focus;}
-.workspace-grid>.progress-card {grid-area:momentum;}
+.workspace-grid {display:grid;grid-template-columns:minmax(0,1.45fr) minmax(290px,1fr);grid-template-rows:minmax(0,auto) minmax(0,1fr);grid-template-areas:"focus session" "momentum session";gap:20px;text-align:left;align-items:stretch;}
+.workspace-grid>.focus-card {grid-area:focus;min-height:0;}
+.workspace-grid>.progress-card {grid-area:momentum;min-height:0;}
 .focus-card {background:var(--card-bg);border:1px solid var(--border);border-radius:16px;padding:21px 26px 0;min-width:0;}
 .card-top {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;}
 .card-top .eyebrow {display:flex;align-items:center;gap:7px;}
@@ -166,8 +182,12 @@ h2>span {font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:11px;
 .zen-mode .focus-card {padding-top:26px;}
 @media(min-width:1200px) { .workspace-grid {gap:26px;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);} .timer-ring-wrap {width:245px;height:245px;} .timer-display {font-size:70px;} }
 @media(max-width:760px) {
- body:not(.compact-mode),html.is-web body:not(.compact-mode) {padding:38px 18px 22px;}
- .workspace-grid {grid-template-columns:minmax(0,1fr);grid-template-areas:"focus" "session" "momentum";gap:20px;}
+ body:not(.compact-mode),html.is-web body:not(.compact-mode) {padding:38px 18px 22px;height:auto;overflow:auto;}
+ body:not(.compact-mode) .container,
+ body:not(.compact-mode) .full-view,
+ body:not(.compact-mode) #focusScreen.active {height:auto;max-height:none;overflow:visible;}
+ .workspace-grid {grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"focus" "session" "momentum";gap:20px;overflow:visible;}
+ .workspace-grid>.focus-card {overflow:visible;}
  .workspace-heading {padding:22px 0;gap:12px;}
  .workspace-heading h1 {font-size:30px;}
  .workspace-heading .ws-button {max-width:130px;font-size:10px;padding:10px;}

@@ -352,6 +352,20 @@
     else rollover.setAttribute('aria-hidden', 'true');
   }
   dialog.addEventListener('close', restoreRolloverA11y);
+  function focusTaskRow(task) {
+    return {
+      id: String(task.id),
+      content: String(task.content || ''),
+      minutes: core.todoistMinutes(task)
+    };
+  }
+  function focusSessionSnapshot() {
+    const rows = tasks.map(focusTaskRow);
+    return {
+      tasks: rows,
+      totalMinutes: rows.reduce((sum, task) => sum + (Number(task.minutes) || 0), 0)
+    };
+  }
   function focusAddTasksByIds(ids) {
     const list = Array.isArray(ids) ? ids : String(ids || '').split(',');
     const added = [];
@@ -367,10 +381,103 @@
     if (added.length) refreshWorkspace();
     return added;
   }
-  function focusSessionSnapshot() {
-    return tasks.map(task => ({ id: String(task.id), content: String(task.content || '') }));
+  function focusCandidateTasks() {
+    if (!allTasks.length) allTasks = Object.values(itemsById);
+    return allTasks.filter(task => {
+      if (!task || task.checked || task.is_deleted || isSyncStoreItem(task)) return false;
+      if (task.responsible_uid && currentUserId && String(task.responsible_uid) !== String(currentUserId)) return false;
+      return true;
+    });
+  }
+  function focusAddTasksByQuery(queries) {
+    const list = Array.isArray(queries) ? queries : String(queries || '').split('|');
+    const added = [];
+    const notFound = [];
+    const ambiguous = [];
+    const today = typeof localDateKey === 'function' ? localDateKey() : '';
+    for (const raw of list) {
+      const q = String(raw || '').trim();
+      if (!q) { notFound.push(String(raw || '')); continue; }
+      const result = core.pickTaskByQuery(q, focusCandidateTasks(), {
+        todayKey: today,
+        sessionIds: new Set(tasks.map(task => String(task.id)))
+      });
+      if (result.status === 'notFound') { notFound.push(q); continue; }
+      if (result.status === 'ambiguous') {
+        ambiguous.push({ q, matches: result.matches });
+        continue;
+      }
+      if (result.status === 'skip') continue;
+      addTaskToSession(result.task, false);
+      added.push({ q, id: String(result.task.id), content: String(result.task.content || '') });
+    }
+    if (added.length) refreshWorkspace();
+    return { added, notFound, ambiguous, ...focusSessionSnapshot() };
+  }
+  function focusRemoveTasksByIds(ids) {
+    const list = Array.isArray(ids) ? ids : String(ids || '').split(',');
+    const removed = [];
+    for (const raw of list) {
+      const id = String(raw || '').trim();
+      if (!id) continue;
+      const index = taskIndex(id);
+      if (index < 0) continue;
+      removeTaskFromSession(index);
+      removed.push(id);
+    }
+    if (removed.length) refreshWorkspace();
+    return removed;
+  }
+  function focusClearSession() {
+    if (_completing) return false;
+    if (!tasks.length) return true;
+    if (!isOnBreak) {
+      if (timerRunning) pauseTimer();
+      exitOvertime();
+    }
+    _breakPendingTaskId = null;
+    tasks = [];
+    currentIndex = 0;
+    sessionDay = localDateKey();
+    persistSession();
+    renderTaskList();
+    renderCurrentTask();
+    if (!isOnBreak) armTimerForArrival(false, false);
+    updateCompactBar();
+    refreshWorkspace();
+    return true;
+  }
+  function focusReorderSession(ids) {
+    const list = Array.isArray(ids) ? ids : String(ids || '').split(',');
+    if (_completing || tasks.length < 2) return focusSessionSnapshot();
+    const byId = new Map(tasks.map(task => [String(task.id), task]));
+    const ordered = [];
+    const seen = new Set();
+    for (const raw of list) {
+      const id = String(raw || '').trim();
+      if (!id || seen.has(id) || !byId.has(id)) continue;
+      ordered.push(byId.get(id));
+      seen.add(id);
+    }
+    for (const task of tasks) {
+      const id = String(task.id);
+      if (!seen.has(id)) ordered.push(task);
+    }
+    if (ordered.length !== tasks.length) return focusSessionSnapshot();
+    const focusedId = currentTask() && String(currentTask().id);
+    tasks = ordered;
+    currentIndex = focusedId ? Math.max(0, tasks.findIndex(task => String(task.id) === focusedId)) : 0;
+    persistSession();
+    renderCurrentTask(true);
+    updateCompactBar();
+    refreshWorkspace();
+    return focusSessionSnapshot();
   }
   window.focusAddTasksByIds = focusAddTasksByIds;
+  window.focusAddTasksByQuery = focusAddTasksByQuery;
+  window.focusRemoveTasksByIds = focusRemoveTasksByIds;
+  window.focusClearSession = focusClearSession;
+  window.focusReorderSession = focusReorderSession;
   window.focusSessionSnapshot = focusSessionSnapshot;
   if (window.focusAPI?.onDeepLinkAdd) {
     window.focusAPI.onDeepLinkAdd(ids => { focusAddTasksByIds(ids); });

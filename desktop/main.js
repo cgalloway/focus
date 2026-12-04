@@ -60,16 +60,23 @@ function pageCall(expression) {
 }
 
 function copySessionToClipboard() {
-  return pageCall('window.focusSessionSnapshot ? window.focusSessionSnapshot() : []').then(tasks => {
-    clipboard.writeText(JSON.stringify({ tasks }));
-    return tasks;
+  return pageCall('window.focusSessionSnapshot ? window.focusSessionSnapshot() : { tasks: [], totalMinutes: 0 }').then(snapshot => {
+    const payload = Array.isArray(snapshot)
+      ? { tasks: snapshot, totalMinutes: snapshot.reduce((sum, task) => sum + (Number(task.minutes) || 0), 0) }
+      : snapshot;
+    clipboard.writeText(JSON.stringify(payload));
+    return payload;
   });
 }
 
 function startAutomationServer() {
   const server = automation.createAutomationServer({
     addTasks: ids => pageCall(`window.focusAddTasksByIds ? window.focusAddTasksByIds(${JSON.stringify(ids)}) : []`),
-    sessionSnapshot: () => pageCall('window.focusSessionSnapshot ? window.focusSessionSnapshot() : []')
+    addTasksByQuery: queries => pageCall(`window.focusAddTasksByQuery ? window.focusAddTasksByQuery(${JSON.stringify(queries)}) : ({ added: [], notFound: ${JSON.stringify(queries)}, ambiguous: [], tasks: [], totalMinutes: 0 })`),
+    removeTasks: ids => pageCall(`window.focusRemoveTasksByIds ? window.focusRemoveTasksByIds(${JSON.stringify(ids)}) : []`),
+    clearSession: () => pageCall('window.focusClearSession ? window.focusClearSession() : false'),
+    reorderSession: ids => pageCall(`window.focusReorderSession ? window.focusReorderSession(${JSON.stringify(ids)}) : ({ tasks: [], totalMinutes: 0 })`),
+    sessionSnapshot: () => pageCall('window.focusSessionSnapshot ? window.focusSessionSnapshot() : ({ tasks: [], totalMinutes: 0 })')
   });
   automation.listen(server).then(info => {
     try {
