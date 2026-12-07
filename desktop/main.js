@@ -47,10 +47,15 @@ function deliverFocusUrl(raw) {
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
-  if (parsed.action === 'add' && parsed.ids.length) {
-    win.webContents.send('focus:deep-link-add', parsed.ids);
-  } else if (parsed.action === 'session') {
+  // Only focus://session copies to the clipboard. Mutating actions never do.
+  if (parsed.action === 'session') {
     copySessionToClipboard().catch(() => {});
+    return;
+  }
+  win.webContents.send('focus:deep-link', parsed);
+  if (parsed.action === 'add' && parsed.ids?.length) {
+    // Keep the legacy channel so older preload builds still receive adds.
+    win.webContents.send('focus:deep-link-add', parsed.ids);
   }
 }
 
@@ -70,13 +75,16 @@ function copySessionToClipboard() {
 }
 
 function startAutomationServer() {
+  const emptySession = '{ tasks: [], totalMinutes: 0 }';
   const server = automation.createAutomationServer({
-    addTasks: ids => pageCall(`window.focusAddTasksByIds ? window.focusAddTasksByIds(${JSON.stringify(ids)}) : []`),
-    addTasksByQuery: queries => pageCall(`window.focusAddTasksByQuery ? window.focusAddTasksByQuery(${JSON.stringify(queries)}) : ({ added: [], notFound: ${JSON.stringify(queries)}, ambiguous: [], tasks: [], totalMinutes: 0 })`),
-    removeTasks: ids => pageCall(`window.focusRemoveTasksByIds ? window.focusRemoveTasksByIds(${JSON.stringify(ids)}) : []`),
-    clearSession: () => pageCall('window.focusClearSession ? window.focusClearSession() : false'),
-    reorderSession: ids => pageCall(`window.focusReorderSession ? window.focusReorderSession(${JSON.stringify(ids)}) : ({ tasks: [], totalMinutes: 0 })`),
-    sessionSnapshot: () => pageCall('window.focusSessionSnapshot ? window.focusSessionSnapshot() : ({ tasks: [], totalMinutes: 0 })')
+    addTasks: (ids, position) => pageCall(`window.focusAddTasksByIds ? window.focusAddTasksByIds(${JSON.stringify(ids)}, ${JSON.stringify(position || {})}) : ({ added: [], skipped: [], ...(${emptySession}) })`),
+    addTasksByQuery: (queries, position) => pageCall(`window.focusAddTasksByQuery ? window.focusAddTasksByQuery(${JSON.stringify(queries)}, ${JSON.stringify(position || {})}) : ({ added: [], notFound: ${JSON.stringify(queries)}, ambiguous: [], skipped: [], ...(${emptySession}) })`),
+    moveTasks: (ids, position) => pageCall(`window.focusMoveTasks ? window.focusMoveTasks(${JSON.stringify(ids)}, ${JSON.stringify(position || {})}) : ({ moved: [], skipped: [], ...(${emptySession}) })`),
+    removeTasks: ids => pageCall(`window.focusRemoveTasksByIds ? window.focusRemoveTasksByIds(${JSON.stringify(ids)}) : ({ removed: [], skipped: [], ...(${emptySession}) })`),
+    clearSession: () => pageCall(`window.focusClearSession ? window.focusClearSession() : ({ cleared: false, ...(${emptySession}) })`),
+    setSession: ids => pageCall(`window.focusSetSession ? window.focusSetSession(${JSON.stringify(ids)}) : ({ added: [], skipped: [], ...(${emptySession}) })`),
+    reorderSession: ids => pageCall(`window.focusReorderSession ? window.focusReorderSession(${JSON.stringify(ids)}) : ({ moved: [], skipped: [], ...(${emptySession}) })`),
+    sessionSnapshot: () => pageCall(`window.focusSessionSnapshot ? window.focusSessionSnapshot() : (${emptySession})`)
   });
   automation.listen(server).then(info => {
     try {

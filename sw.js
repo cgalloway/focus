@@ -13,7 +13,7 @@
  * deletes every older cache.
  * ------------------------------------------------------------------------- */
 
-const CACHE_VERSION = 'focus-v26';
+const CACHE_VERSION = 'focus-v27';
 const SHELL_CACHE = CACHE_VERSION + '-shell';
 
 // Relative URLs so this works under a GitHub Pages project subpath. Every file

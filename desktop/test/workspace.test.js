@@ -1,6 +1,14 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {plan, estimate, todoistMinutes, pickTaskByQuery} = require('../../workspace-core');
+const {
+  plan,
+  estimate,
+  todoistMinutes,
+  pickTaskByQuery,
+  resolveInsertIndex,
+  resolveMoveIndex,
+  classifyAddCandidates
+} = require('../../workspace-core');
 const day = '2026-09-04';
 const task = (id, minutes, extra={})=>({id,content:id,duration:{unit:'minute',amount:minutes},...extra});
 test('planner prioritizes urgency then priority while respecting the budget',()=>{
@@ -54,4 +62,69 @@ test('pickTaskByQuery prefers today or overdue and reports ambiguous matches',()
  assert.deepEqual(ambiguous.matches.map(item=>item.id),['2','4']);
  assert.equal(pickTaskByQuery('Morning',tasks,{todayKey:day,sessionIds:new Set(['3'])}).status,'skip');
  assert.equal(pickTaskByQuery('later',tasks,{todayKey:day}).task.id,'1');
+});
+
+test('resolveInsertIndex places blocks by at/before/after with missing-anchor append', () => {
+  const ids = ['a', 'b', 'c'];
+  assert.equal(resolveInsertIndex(ids, { at: 'top' }), 0);
+  assert.equal(resolveInsertIndex(ids, { at: 'bottom' }), 3);
+  assert.equal(resolveInsertIndex(ids, {}), 3);
+  assert.equal(resolveInsertIndex(ids, { at: 1 }), 1);
+  assert.equal(resolveInsertIndex(ids, { at: -2 }), 0);
+  assert.equal(resolveInsertIndex(ids, { at: 99 }), 3);
+  assert.equal(resolveInsertIndex(ids, { at: '1.7' }), 1);
+  assert.equal(resolveInsertIndex(ids, { before: 'b' }), 1);
+  assert.equal(resolveInsertIndex(ids, { after: 'b' }), 2);
+  assert.equal(resolveInsertIndex(ids, { before: 'missing' }), 3);
+  assert.equal(resolveInsertIndex(ids, { after: 'missing' }), 3);
+  assert.equal(resolveInsertIndex(ids, { before: 'c', after: 'a', at: 'top' }), 2);
+  assert.equal(resolveInsertIndex([], { at: 'top' }), 0);
+  assert.equal(resolveInsertIndex([], { before: 'x' }), 0);
+});
+
+test('resolveMoveIndex returns post-removal destinations for absolute and relative moves', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  assert.equal(resolveMoveIndex(ids, ['b', 'c'], { to: 'top' }), 0);
+  assert.equal(resolveMoveIndex(ids, ['b', 'c'], { to: 'bottom' }), 3);
+  assert.equal(resolveMoveIndex(ids, ['b', 'c'], { to: 1 }), 1);
+  assert.equal(resolveMoveIndex(ids, ['b', 'c'], { before: 'e' }), 2);
+  assert.equal(resolveMoveIndex(ids, ['b', 'c'], { after: 'a' }), 1);
+  assert.equal(resolveMoveIndex(ids, ['b', 'c'], { before: 'missing' }), 3);
+  assert.equal(resolveMoveIndex(ids, ['b', 'c'], { after: 'c' }), 3); // moving anchor → append
+  assert.equal(resolveMoveIndex(ids, ['b', 'c'], { up: 1 }), 0);
+  assert.equal(resolveMoveIndex(ids, ['b', 'c'], { down: 1 }), 2);
+  assert.equal(resolveMoveIndex(ids, ['b', 'c'], { up: 0 }), 1);
+  assert.equal(resolveMoveIndex(ids, ['b', 'c'], { down: 99 }), 3);
+  assert.equal(resolveMoveIndex(ids, ['c', 'a'], { to: 'bottom' }), 3); // non-contiguous → block order preserved by caller
+  assert.equal(resolveMoveIndex(ids, ['c', 'a'], { up: 1 }), 0); // earliest index among movers
+  assert.equal(resolveMoveIndex(ids, ['x'], { to: 'top' }), 0); // none present
+  assert.equal(resolveMoveIndex(ids, [], { to: 'top' }), 0);
+  assert.equal(resolveMoveIndex(ids, ['b', 'b', 'c'], { before: 'd' }), 1);
+});
+
+test('classifyAddCandidates reports already present, not found, and completed', () => {
+  const catalog = {
+    open: { id: 'open', content: 'Open' },
+    fresh: { id: 'fresh', content: 'Fresh' },
+    done: { id: 'done', content: 'Done', checked: true },
+    gone: { id: 'gone', content: 'Gone', is_deleted: true }
+  };
+  const findTask = id => catalog[id] || null;
+  const result = classifyAddCandidates(
+    ['open', 'done', 'gone', 'missing', 'open', 'in-session', '  ', 'fresh'],
+    { findTask, sessionIds: new Set(['in-session']) }
+  );
+  assert.deepEqual(result.toAdd.map(item => item.id), ['open', 'fresh']);
+  assert.equal(result.toAdd[0].task, catalog.open);
+  assert.deepEqual(result.skipped, [
+    { id: 'done', reason: 'completed' },
+    { id: 'gone', reason: 'completed' },
+    { id: 'missing', reason: 'not found' },
+    { id: 'open', reason: 'already present' },
+    { id: 'in-session', reason: 'already present' }
+  ]);
+  assert.deepEqual(
+    classifyAddCandidates(['open'], { findTask, sessionIds: ['open'] }).skipped,
+    [{ id: 'open', reason: 'already present' }]
+  );
 });
