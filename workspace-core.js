@@ -70,7 +70,130 @@
       remaining -= item.minutes; return true;
     });
   }
-  const api = { estimate, todoistMinutes, pickTaskByQuery, plan };
+
+  function asIdList(ids) {
+    return (Array.isArray(ids) ? ids : []).map(id => String(id));
+  }
+
+  function clampIndex(value, max) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return max;
+    return Math.max(0, Math.min(max, Math.floor(n)));
+  }
+
+  function indexOfId(ids, id) {
+    const needle = String(id);
+    for (let i = 0; i < ids.length; i++) if (String(ids[i]) === needle) return i;
+    return -1;
+  }
+
+  // Insert index for a new contiguous block. before/after win over at.
+  // Missing before/after anchors append (same as bottom).
+  function resolveInsertIndex(sessionIds, position = {}) {
+    const ids = asIdList(sessionIds);
+    const len = ids.length;
+    const pos = position || {};
+    if (pos.before != null && String(pos.before) !== '') {
+      const i = indexOfId(ids, pos.before);
+      return i < 0 ? len : i;
+    }
+    if (pos.after != null && String(pos.after) !== '') {
+      const i = indexOfId(ids, pos.after);
+      return i < 0 ? len : i + 1;
+    }
+    const at = pos.at;
+    if (at === 'top') return 0;
+    if (at === 'bottom' || at == null || at === '') return len;
+    return clampIndex(at, len);
+  }
+
+  // Destination index after removing the moving block. movingIds keep their
+  // given order as one block. before/after must name a non-moving id; missing
+  // or moving anchors append. Numeric `to` is an index into the remaining list.
+  function resolveMoveIndex(sessionIds, movingIds, position = {}) {
+    const ids = asIdList(sessionIds);
+    const moving = [];
+    const movingSet = new Set();
+    for (const raw of asIdList(movingIds)) {
+      if (!raw || movingSet.has(raw)) continue;
+      if (indexOfId(ids, raw) < 0) continue;
+      moving.push(raw);
+      movingSet.add(raw);
+    }
+    if (!moving.length) return 0;
+
+    let start = ids.length;
+    for (const id of moving) {
+      const i = indexOfId(ids, id);
+      if (i >= 0 && i < start) start = i;
+    }
+    const remaining = ids.filter(id => !movingSet.has(String(id)));
+    const pos = position || {};
+
+    if (pos.before != null && String(pos.before) !== '') {
+      const anchor = String(pos.before);
+      if (movingSet.has(anchor)) return remaining.length;
+      const i = indexOfId(remaining, anchor);
+      return i < 0 ? remaining.length : i;
+    }
+    if (pos.after != null && String(pos.after) !== '') {
+      const anchor = String(pos.after);
+      if (movingSet.has(anchor)) return remaining.length;
+      const i = indexOfId(remaining, anchor);
+      return i < 0 ? remaining.length : i + 1;
+    }
+    if (pos.up != null || pos.down != null) {
+      const raw = pos.up != null ? pos.up : pos.down;
+      const places = Number.isFinite(Number(raw)) ? Math.max(0, Math.floor(Number(raw))) : 0;
+      const dest = pos.up != null ? start - places : start + places;
+      return clampIndex(dest, remaining.length);
+    }
+    const to = pos.to;
+    if (to === 'top') return 0;
+    if (to === 'bottom' || to == null || to === '') return remaining.length;
+    return clampIndex(to, remaining.length);
+  }
+
+  // Split candidate ids into addable tasks vs skips. Reasons match automation
+  // responses: already present | not found | completed (checked/deleted).
+  function classifyAddCandidates(ids, { findTask, sessionIds } = {}) {
+    const present = sessionIds instanceof Set
+      ? new Set([...sessionIds].map(String))
+      : new Set(asIdList(sessionIds));
+    const toAdd = [];
+    const skipped = [];
+    const queued = new Set(present);
+    for (const raw of (Array.isArray(ids) ? ids : [])) {
+      const id = String(raw ?? '').trim();
+      if (!id) continue;
+      if (queued.has(id)) {
+        skipped.push({ id, reason: 'already present' });
+        continue;
+      }
+      const task = typeof findTask === 'function' ? findTask(id) : null;
+      if (!task) {
+        skipped.push({ id, reason: 'not found' });
+        continue;
+      }
+      if (task.checked || task.is_deleted) {
+        skipped.push({ id, reason: 'completed' });
+        continue;
+      }
+      queued.add(id);
+      toAdd.push({ id, task });
+    }
+    return { toAdd, skipped };
+  }
+
+  const api = {
+    estimate,
+    todoistMinutes,
+    pickTaskByQuery,
+    plan,
+    resolveInsertIndex,
+    resolveMoveIndex,
+    classifyAddCandidates
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FocusWorkspaceCore = api;
 })(globalThis);

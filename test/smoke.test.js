@@ -362,11 +362,23 @@ const base = {
       assert.strictEqual(snapshot.tasks[1].content, 'Jaden Pugh · CS1');
       assert.ok('minutes' in snapshot.tasks[0]);
       assert.ok('totalMinutes' in snapshot);
-      assert.deepStrictEqual(await page.evaluate(() => window.focusAddTasksByIds(['9001', 'cs1', 'missing'])), []);
+      const byIds = await page.evaluate(() => window.focusAddTasksByIds(['9001', 'cs1', 'missing']));
+      assert.deepStrictEqual(byIds.added, []);
+      assert.deepStrictEqual(byIds.skipped.map(item => [item.id, item.reason]), [
+        ['9001', 'already present'],
+        ['cs1', 'already present'],
+        ['missing', 'not found']
+      ]);
       const byName = await page.evaluate(() => window.focusAddTasksByQuery(['Jaden', 'missing name']));
       assert.deepStrictEqual(byName.added, []);
       assert.deepStrictEqual(byName.notFound, ['missing name']);
       assert.deepStrictEqual(byName.tasks.map(task => task.id), ['9001', 'cs1']);
+      const moved = await page.evaluate(() => window.focusMoveTasks(['cs1'], { to: 'top' }));
+      assert.deepStrictEqual(moved.moved, ['cs1']);
+      assert.deepStrictEqual(moved.tasks.map(task => task.id), ['cs1', '9001']);
+      const set = await page.evaluate(() => window.focusSetSession(['9001']));
+      assert.deepStrictEqual(set.added, ['9001']);
+      assert.deepStrictEqual(set.tasks.map(task => task.id), ['9001']);
       await page.click('#pickerDone');
       await page.waitForFunction(() => !document.getElementById('workspaceDialog').hasAttribute('open'));
       assert.strictEqual(await page.evaluate(() => document.querySelector('.container').inert), false);

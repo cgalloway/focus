@@ -1,3 +1,10 @@
+## 3.0.21 — Insert, move, and replace session blocks
+
+- `/add` accepts an optional position (`at`, `before`, `after`) so a block of ids stays together at the top, an index, or beside another task.
+- New `/move`, `/set`, plus POST support on `/remove` and `/clear`. Responses include `skipped` reasons (`already present`, `not found`, `completed`).
+- Matching `focus://add|move|remove|clear|set` deep links mutate the session without touching the clipboard.
+- Automation never starts the timer and never completes Todoist tasks.
+
 ## 3.0.20 — Session automation by name, and one scrollbar
 
 - Add `GET/POST /add?q=` so a bot can queue open Todoist tasks by content match, with `notFound` and `ambiguous` results when a query is missing or tied.

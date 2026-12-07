@@ -40,23 +40,32 @@ same plain `click` handler on a native `<button>`. Session rows keep
 `Reorder <task>; use up and down arrow keys`, `Move <task> up`,
 `Move <task> down`, `Remove <task> from session`, and `Set duration for <task>`.
 
-To add tasks without the UI, open `focus://add?ids=<todoistId>,<todoistId>`
-(order preserved; ids already in the session are skipped) or
-`POST http://127.0.0.1:47321/add` with `{"ids":["…"]}`.
-To load by task name instead, call
-`GET http://127.0.0.1:47321/add?q=<text>|<text>|…` or
-`POST http://127.0.0.1:47321/add` with `{"q":["…"]}`. Each query is a
-case-insensitive substring match on task content; today and overdue tasks win
-when they uniquely match, already-queued tasks are skipped, and multiple
-equally good hits are returned under `ambiguous` instead of being added.
-`GET /remove?ids=…`, `GET /clear`, and `GET /reorder?ids=…` (full new order)
-reshape the session the same way. Every `tasks` payload includes each task’s
-Todoist duration in `minutes` (or `null`) and a `totalMinutes` sum.
-`focus://session` copies that JSON to the clipboard, and
-`GET http://127.0.0.1:47321/session` returns it. If 47321 is taken, Focus
-writes the URL it bound to `automation.json` in its user-data folder.
-The day-rollover **Load today** / **Keep as is** prompt is a non-modal pill
-that accessibility can dismiss; it does not block the picker.
+Automation is loopback-only on `http://127.0.0.1:47321` (GET query params or
+POST JSON). Every mutating call returns the same session shape as
+`GET /session` — `{"tasks":[{"id","content","minutes"}],"totalMinutes"}` —
+plus `added` / `moved` / `removed` / `skipped` (with reasons
+`already present`, `not found`, or `completed`). The UI updates live; the
+timer is never started and Todoist tasks are never completed.
+
+- `/add?ids=a,b,c` appends those Todoist ids (order preserved; already-queued
+  ids are skipped). Optional position: `at=top`, `at=3` (0-based),
+  `before=<taskId>`, or `after=<taskId>` — the ids stay together as a block.
+- `/add?q=<text>|<text>` (or `{"q":[…]}`) matches open tasks by content the
+  same way as before; today/overdue wins when unique, ties go to `ambiguous`.
+- `/move?ids=a,b&to=top|bottom|<index>` (also `before`, `after`, `up=<n>`,
+  `down=<n>`) moves ids already in the session as one block.
+- `/remove?ids=…` drops tasks from the session only.
+- `/clear` empties the session.
+- `/set?ids=a,b,c` replaces the whole session with exactly those tasks.
+- `/reorder?ids=…` remains available for reordering existing session ids.
+
+Matching deep links: `focus://add`, `focus://move`, `focus://remove`,
+`focus://clear`, and `focus://set` with the same parameters. They do **not**
+touch the clipboard. `focus://session` still copies the session JSON to the
+clipboard. If 47321 is taken, Focus writes the bound URL to `automation.json`
+in its user-data folder. The day-rollover **Load today** / **Keep as is**
+prompt is a non-modal pill that accessibility can dismiss; it does not block
+the picker.
 
 Drag a handle in the main session list to reorder, use the visible up/down
 buttons, or focus the handle and press the arrow keys. Moving tasks preserves

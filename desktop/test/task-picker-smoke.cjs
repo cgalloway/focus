@@ -144,7 +144,8 @@ module.exports = async win => {
 
       // Scriptable adds (focus://add / focusAddTasksByIds) skip the picker UI.
       tasks=[]; currentIndex=0;
-      result.deepLink={added:focusAddTasksByIds(['picker-today','picker-future','picker-today','missing']),ids:tasks.map(t=>t.id)};
+      const deepLinkResult=focusAddTasksByIds(['picker-today','picker-future','picker-today','missing']);
+      result.deepLink={added:deepLinkResult.added,ids:tasks.map(t=>t.id)};
 
       // AXPress-style activation: a trusted click with detail 0 must open the picker.
       const axClick=new MouseEvent('click',{bubbles:true,cancelable:true,detail:0});

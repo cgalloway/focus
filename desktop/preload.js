@@ -27,7 +27,14 @@ contextBridge.exposeInMainWorld('focusAPI', {
     ipcRenderer.on('focus:update-status', listener);
     return () => ipcRenderer.removeListener('focus:update-status', listener);
   },
-  // focus://add?ids=… arrives here so automation can skip the picker UI.
+  // focus://add|move|remove|clear|set arrive here; they never touch the clipboard.
+  onDeepLink: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('focus:deep-link', listener);
+    return () => ipcRenderer.removeListener('focus:deep-link', listener);
+  },
+  // Legacy add-only channel kept for older page builds.
   onDeepLinkAdd: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, ids) => callback(ids);

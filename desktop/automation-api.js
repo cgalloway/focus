@@ -1,25 +1,20 @@
 /* Loopback automation API for Focus.
- * GET  /session                 -> { tasks: [{ id, content, minutes }], totalMinutes }
- * GET  /add?ids=1,2             -> add those Todoist ids, skip ones already in the session
- * POST /add                     -> same, body {"ids":["1","2"]} or ids=1,2
- * GET  /add?q=text|text         -> add by content match (see below)
- * POST /add                     -> same, body {"q":["text","text"]} or q=text|text
- * GET  /remove?ids=1,2          -> drop those ids from the session
- * GET  /clear                   -> empty the session
- * GET  /reorder?ids=3,1,2       -> set the full session order
+ * GET  /session                      -> { tasks: [{ id, content, minutes }], totalMinutes }
+ * GET|POST /add                      -> append/insert by ids or q= (name match)
+ * GET|POST /move                     -> move a block already in the session
+ * GET|POST /remove                   -> drop ids from the session only
+ * GET|POST /clear                    -> empty the session
+ * GET|POST /set                      -> replace the session with these ids
+ * GET|POST /reorder                  -> reorder existing session ids (legacy)
  * Only 127.0.0.1 is accepted. The default port is 47321.
  */
 const http = require('http');
+const { parseIds, parsePosition } = require('./focus-url');
 
 const DEFAULT_PORT = 47321;
 
 function isLoopback(address) {
   return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
-}
-
-function parseIds(value) {
-  if (Array.isArray(value)) return value.map(id => String(id).trim()).filter(Boolean);
-  return String(value || '').split(',').map(id => id.trim()).filter(Boolean);
 }
 
 function parseQueries(value) {
@@ -63,39 +58,51 @@ function withTotals(snapshot) {
   return { tasks, totalMinutes };
 }
 
-async function addPayloadFromRequest(req, url) {
-  let ids = parseIds(url.searchParams.get('ids'));
-  let queries = parseQueries(url.searchParams.get('q'));
-  if (req.method === 'POST' && !ids.length && !queries.length) {
-    const raw = (await readBody(req)).trim();
-    if (!raw) return { type: 'ids', ids: [] };
-    if (raw.startsWith('{')) {
-      const json = JSON.parse(raw);
-      ids = parseIds(json.ids);
-      queries = parseQueries(json.q);
-    } else {
-      const form = new URLSearchParams(raw);
-      ids = parseIds(form.get('ids'));
-      queries = parseQueries(form.get('q') || (!form.has('ids') ? raw : ''));
+function mergeParams(url, body) {
+  const params = Object.create(null);
+  for (const [key, value] of url.searchParams.entries()) {
+    if (params[key] == null) params[key] = value;
+  }
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
+    for (const [key, value] of Object.entries(body)) {
+      if (params[key] == null) params[key] = value;
     }
   }
-  // Prefer ids when both are present so existing /add?ids= callers stay stable.
-  if (ids.length) return { type: 'ids', ids };
-  if (queries.length) return { type: 'q', queries };
-  return { type: 'ids', ids: [] };
+  return params;
 }
 
-async function idsFromRequest(req, url) {
-  const payload = await addPayloadFromRequest(req, url);
-  return payload.type === 'ids' ? payload.ids : [];
+async function requestParams(req, url) {
+  let body = null;
+  if (req.method === 'POST') {
+    const raw = (await readBody(req)).trim();
+    if (raw) {
+      if (raw.startsWith('{')) body = JSON.parse(raw);
+      else body = Object.fromEntries(new URLSearchParams(raw).entries());
+    }
+  }
+  return mergeParams(url, body);
+}
+
+function mutationResult(result, snapshot) {
+  const session = withTotals(result && result.tasks ? result : snapshot);
+  const payload = {
+    tasks: session.tasks,
+    totalMinutes: session.totalMinutes
+  };
+  for (const key of ['added', 'moved', 'removed', 'skipped', 'notFound', 'ambiguous', 'cleared']) {
+    if (result && result[key] !== undefined) payload[key] = result[key];
+  }
+  return payload;
 }
 
 async function handleAutomationRequest(req, res, handlers) {
   const {
     addTasks,
     addTasksByQuery,
+    moveTasks,
     removeTasks,
     clearSession,
+    setSession,
     reorderSession,
     sessionSnapshot
   } = handlers;
@@ -107,48 +114,64 @@ async function handleAutomationRequest(req, res, handlers) {
   try { url = new URL(req.url, 'http://127.0.0.1'); }
   catch { send(res, 400, { error: 'Bad request.' }); return; }
   const path = url.pathname.replace(/\/+$/, '') || '/';
+  const allowWrite = req.method === 'GET' || req.method === 'POST';
   try {
     if (req.method === 'GET' && path === '/session') {
       send(res, 200, withTotals(await sessionSnapshot()));
       return;
     }
-    if ((req.method === 'GET' || req.method === 'POST') && path === '/add') {
-      const payload = await addPayloadFromRequest(req, url);
-      if (payload.type === 'q') {
-        if (typeof addTasksByQuery !== 'function') throw new Error('Name-based adds are unavailable.');
-        const result = await addTasksByQuery(payload.queries);
-        const session = withTotals(result && result.tasks ? result : await sessionSnapshot());
-        send(res, 200, {
-          added: result.added || [],
-          notFound: result.notFound || [],
-          ambiguous: result.ambiguous || [],
-          tasks: session.tasks,
-          totalMinutes: session.totalMinutes
-        });
+    if (allowWrite && path === '/add') {
+      const params = await requestParams(req, url);
+      const ids = parseIds(params.ids);
+      const queries = parseQueries(params.q);
+      const position = parsePosition(params);
+      if (ids.length) {
+        const result = await addTasks(ids, position);
+        send(res, 200, mutationResult(result, await sessionSnapshot()));
         return;
       }
-      const added = await addTasks(payload.ids);
-      send(res, 200, { added, ...withTotals(await sessionSnapshot()) });
+      if (queries.length) {
+        if (typeof addTasksByQuery !== 'function') throw new Error('Name-based adds are unavailable.');
+        const result = await addTasksByQuery(queries, position);
+        send(res, 200, mutationResult(result, await sessionSnapshot()));
+        return;
+      }
+      send(res, 200, mutationResult({ added: [], skipped: [] }, await sessionSnapshot()));
       return;
     }
-    if (req.method === 'GET' && path === '/remove') {
+    if (allowWrite && path === '/move') {
+      if (typeof moveTasks !== 'function') throw new Error('Move is unavailable.');
+      const params = await requestParams(req, url);
+      const result = await moveTasks(parseIds(params.ids), parsePosition(params));
+      send(res, 200, mutationResult(result, await sessionSnapshot()));
+      return;
+    }
+    if (allowWrite && path === '/remove') {
       if (typeof removeTasks !== 'function') throw new Error('Remove is unavailable.');
-      const ids = parseIds(url.searchParams.get('ids'));
-      const removed = await removeTasks(ids);
-      send(res, 200, { removed, ...withTotals(await sessionSnapshot()) });
+      const params = await requestParams(req, url);
+      const result = await removeTasks(parseIds(params.ids));
+      send(res, 200, mutationResult(result, await sessionSnapshot()));
       return;
     }
-    if (req.method === 'GET' && path === '/clear') {
+    if (allowWrite && path === '/clear') {
       if (typeof clearSession !== 'function') throw new Error('Clear is unavailable.');
-      await clearSession();
-      send(res, 200, { cleared: true, ...withTotals(await sessionSnapshot()) });
+      await requestParams(req, url);
+      const result = await clearSession();
+      send(res, 200, mutationResult(result && typeof result === 'object' ? result : { cleared: true }, await sessionSnapshot()));
       return;
     }
-    if (req.method === 'GET' && path === '/reorder') {
+    if (allowWrite && path === '/set') {
+      if (typeof setSession !== 'function') throw new Error('Set is unavailable.');
+      const params = await requestParams(req, url);
+      const result = await setSession(parseIds(params.ids));
+      send(res, 200, mutationResult(result, await sessionSnapshot()));
+      return;
+    }
+    if (allowWrite && path === '/reorder') {
       if (typeof reorderSession !== 'function') throw new Error('Reorder is unavailable.');
-      const ids = parseIds(url.searchParams.get('ids'));
-      await reorderSession(ids);
-      send(res, 200, withTotals(await sessionSnapshot()));
+      const params = await requestParams(req, url);
+      const result = await reorderSession(parseIds(params.ids));
+      send(res, 200, mutationResult(result, await sessionSnapshot()));
       return;
     }
     send(res, 404, { error: 'Not found.' });
@@ -191,6 +214,7 @@ module.exports = {
   isLoopback,
   parseIds,
   parseQueries,
+  parsePosition,
   withTotals,
   handleAutomationRequest,
   createAutomationServer,
