@@ -20,7 +20,13 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Pin Sequoia instead of macos-latest (currently macOS 26). The floating
+    # label has been sitting unassigned under arm64 capacity pressure.
+    # The ~15-minute cancel with "not acquired by Runner of type hosted" is
+    # GitHub's runner-assignment limit, not timeout-minutes — that setting
+    # only covers time after a runner starts the job.
+    runs-on: macos-15
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
