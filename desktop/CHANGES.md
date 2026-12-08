@@ -1,3 +1,10 @@
+## 3.0.23 — Settings scroll, and a larger compact task title
+
+- Unlock page scrolling while Settings (or first-run setup) is open, so the version line and update controls are reachable again.
+- Tighten Settings spacing on short windows so more of the form fits before you need to scroll.
+- Keep the focus workspace on its single session-queue scroller.
+- Raise the compact task title from 13px to 16px (with a slightly heavier weight) so the name is easier to read without matching the 24px timer. The session line under it stays matched to the Ready label.
+
 ## 3.0.22 — Session progress on the compact bar
 
 - Show a secondary line under the task name, in the same gray as the timer status: `Task N of M · K left · ~Xh Ym`.

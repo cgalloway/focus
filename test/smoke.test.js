@@ -462,6 +462,7 @@ const base = {
       assert.strictEqual(opened.metaColor, opened.statusColor);
       assert.strictEqual(opened.metaSize, opened.statusSize);
       assert.strictEqual(opened.metaSize, '10px');
+      assert.strictEqual(await page.evaluate(() => getComputedStyle(compactTask).fontSize), '16px');
       assert.strictEqual(opened.below, true, 'session line should sit under the task name');
       assert.strictEqual(opened.aligned, true, 'session line should align with the task name');
       assert.strictEqual(opened.withinTitle, true, 'session line should stay in the title column');
@@ -512,6 +513,56 @@ const base = {
       assert.strictEqual(empty.hidden, true);
       assert.strictEqual(empty.title, 'Add Todoist tasks');
       assert.strictEqual(await page.evaluate(() => tasks.length), 0);
+      assert.deepStrictEqual(errors, [], 'no page errors');
+      await ctx.close();
+    }
+
+    // Settings used to clip under overflow:hidden with no way to reach the
+    // version footer. Short windows should scroll (or fit) so the footer stays
+    // reachable, while the focus workspace keeps a non-scrolling page shell.
+    {
+      const { ctx, page, errors } = await boot(browser, { localStorage: { ...base } });
+      await page.setViewportSize({ width: 900, height: 620 });
+      await page.evaluate(() => {
+        if (document.body.classList.contains('compact-mode')) toggleCompactMode();
+        showSetupScreen();
+        cancelSettingsBtn.classList.remove('hidden');
+      });
+      await page.waitForSelector('#setupScreen:not(.hidden)');
+      const settings = await page.evaluate(() => {
+        const version = document.querySelector('.app-version');
+        const body = getComputedStyle(document.body);
+        version.scrollIntoView({ block: 'end' });
+        const rect = version.getBoundingClientRect();
+        return {
+          bodyOverflow: body.overflowY || body.overflow,
+          bodyHeight: body.height,
+          versionText: version.textContent,
+          versionVisible: rect.bottom <= window.innerHeight + 1 && rect.top >= -1,
+          canScroll: document.documentElement.scrollHeight > window.innerHeight + 1
+            || document.body.scrollHeight > window.innerHeight + 1
+        };
+      });
+      assert.match(settings.versionText, /Focus 3\.0\.23/);
+      assert.ok(
+        settings.bodyOverflow === 'auto' || settings.bodyOverflow === 'scroll' || settings.versionVisible,
+        'settings should unlock page scroll or already fit, got ' + JSON.stringify(settings)
+      );
+      assert.strictEqual(settings.versionVisible, true, 'version footer should be reachable');
+
+      await page.evaluate(() => showFocusScreen());
+      await page.waitForSelector('#focusScreen.active');
+      const focusShell = await page.evaluate(() => {
+        const body = getComputedStyle(document.body);
+        return {
+          bodyOverflow: body.overflowY || body.overflow,
+          queueOverflow: getComputedStyle(document.querySelector('.session-queue') || document.body).overflowY
+        };
+      });
+      assert.ok(
+        focusShell.bodyOverflow === 'hidden' || focusShell.bodyOverflow === 'clip',
+        'focus workspace should keep a non-scrolling page shell, got ' + focusShell.bodyOverflow
+      );
       assert.deepStrictEqual(errors, [], 'no page errors');
       await ctx.close();
     }

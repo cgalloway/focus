@@ -88,7 +88,9 @@ Both window layouts remember their size and position. Saved windows are moved
 inside the available display when a monitor is disconnected. The workspace
 footer reports the latest successful task sync or a sync failure, and **Sync
 now** / **Retry sync** refreshes tasks and device state. Background refreshes
-preserve search selection and reuse unchanged search rows.
+preserve search selection and reuse unchanged search rows. The focus workspace
+keeps one vertical scroller on the session queue. Settings and first-run setup
+scroll the page instead, so the version footer stays reachable on short windows.
 
 ### Task duration policy (3.0.4)
 
