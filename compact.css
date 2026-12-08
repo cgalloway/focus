@@ -7,12 +7,13 @@
 .compact-mode .compact-play-wrap {width:32px;height:32px;}
 .compact-mode .compact-btn,.compact-mode .compact-play-wrap .compact-btn.play-pause {width:32px;height:32px;min-width:32px;}
 .compact-mode .compact-btn svg {width:16px;height:16px;}
-.compact-mode .compact-task {font-size:13px;line-height:18px;}
+/* Task title sits under the 24px timer: 16px reads clearly without competing. */
+.compact-mode .compact-task {font-size:16px;line-height:21px;font-weight:550;}
 /* Title and session line share the slot to the right of the controls. */
-.compact-task-group {flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:stretch;}
+.compact-task-group {flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:1px;}
 .compact-mode .compact-task-group .compact-task {flex:0 1 auto;width:100%;min-width:0;}
 /* Match the timer's line box while the session line is showing, so the two
-   secondary labels sit on the same row. A lone title keeps its 18px line. */
+   secondary labels sit on the same row. A lone title keeps its own line height. */
 .compact-mode .compact-task-group:not(:has(.compact-session-meta[hidden])) .compact-task {line-height:calc(24px * 1.15);}
 .compact-session-meta {margin:0;font-size:10px;line-height:14px;letter-spacing:.03em;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
 .compact-session-meta strong {font-weight:600;color:inherit;}
@@ -31,7 +32,7 @@
 .compact-mode.compact-timer-only .compact-task,.compact-mode.compact-timer-only #compactComplete {display:none;}
 .compact-mode.compact-empty #compactComplete,.compact-mode.compact-empty .compact-add-time {display:none;}
 .compact-mode.compact-empty .compact-task {display:block;}
-.compact-mode.compact-timer-only.compact-empty .compact-task {font-size:11px;}
+.compact-mode.compact-timer-only.compact-empty .compact-task {font-size:13px;}
 .compact-mode button:focus-visible,.compact-mode a:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
 
 .compact-mode .toast-container,.compact-mode .rollover-prompt {display:none;}

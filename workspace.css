@@ -25,6 +25,16 @@ body:not(.compact-mode) .full-view {
 body:not(.compact-mode) #focusScreen.active {
   flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow:hidden;
 }
+/* Settings / first-run setup are a single tall card. Unlock page scrolling so
+   the version line and update controls stay reachable without clipping, while
+   the focus workspace keeps its one queue scroller. */
+body:not(.compact-mode):has(#setupScreen:not(.hidden)) {
+  height:auto; min-height:100vh; min-height:100dvh; overflow:auto; overscroll-behavior:contain;
+}
+body:not(.compact-mode):has(#setupScreen:not(.hidden)) .container,
+body:not(.compact-mode):has(#setupScreen:not(.hidden)) .full-view {
+  height:auto; max-height:none; overflow:visible;
+}
 body:not(.compact-mode) .workspace-heading,
 body:not(.compact-mode) .focus-header,
 body:not(.compact-mode) .workspace-footer { flex-shrink:0; }
@@ -153,9 +163,35 @@ h2>span {font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:11px;
 .workspace-footer {display:flex;align-items:center;justify-content:space-between;margin-top:19px;font-size:10px;color:var(--text-secondary);}
 .workspace-footer>span:first-child {display:flex;align-items:center;gap:6px;}
 .workspace-footer svg {width:12px;height:12px;}
-.setup-screen {max-width:550px;margin:30px auto;padding:28px;background:var(--card-bg);border-radius:18px;}
+.setup-screen {width:min(550px,100%);max-width:550px;box-sizing:border-box;margin:0 auto 12px;padding:28px;background:var(--card-bg);border-radius:18px;}
 .setup-screen h1,.setup-screen h2,.timer-edit-modal h3,.task-order-modal h3,.shortcuts-modal h3 {font-family:Georgia,serif;}
 .setup-screen input,.setup-screen select {background:var(--bg);}
+/* Prefer fitting Settings on short windows; the page still scrolls if needed. */
+@media(max-height:900px) {
+ body:not(.compact-mode) .setup-screen {padding:22px;}
+ body:not(.compact-mode) .setup-screen h1 {font-size:1.7rem;margin-bottom:0.35rem;}
+ body:not(.compact-mode) .setup-screen > p {margin-bottom:1.1rem;font-size:0.9rem;}
+ body:not(.compact-mode) .setup-screen .input-group {margin-bottom:1rem;}
+ body:not(.compact-mode) .setup-screen .filter-section {margin-bottom:0.85rem;}
+ body:not(.compact-mode) .setup-screen .toggle-row {padding:0.7rem 0;}
+ body:not(.compact-mode) .setup-screen .help-text {margin-top:1rem;padding-top:1rem;}
+ body:not(.compact-mode) .setup-screen .app-version {margin-top:0.85rem;}
+ body:not(.compact-mode) .setup-screen .connect-btn {padding:0.85rem;}
+}
+@media(max-height:760px) {
+ body:not(.compact-mode):has(#setupScreen:not(.hidden)) {padding:18px 20px 16px;}
+ body:not(.compact-mode) .setup-screen {padding:16px 18px;}
+ body:not(.compact-mode) .setup-screen h1 {font-size:1.45rem;}
+ body:not(.compact-mode) .setup-screen > p {margin-bottom:0.75rem;font-size:0.85rem;line-height:1.45;}
+ body:not(.compact-mode) .setup-screen .input-group {margin-bottom:0.7rem;}
+ body:not(.compact-mode) .setup-screen .input-group input {padding:0.7rem 0.85rem;}
+ body:not(.compact-mode) .setup-screen .toggle-row {padding:0.55rem 0;}
+ body:not(.compact-mode) .setup-screen .toggle-hint {margin:0.35rem 0 0.55rem;}
+ body:not(.compact-mode) .setup-screen .help-text {margin-top:0.75rem;padding-top:0.75rem;font-size:0.8rem;}
+ body:not(.compact-mode) .setup-screen .app-version {margin-top:0.65rem;}
+ body:not(.compact-mode) .setup-screen .connect-btn {padding:0.7rem;}
+ body:not(.compact-mode) .setup-screen .cancel-btn {margin-top:0.35rem;padding:0.6rem;}
+}
 .workspace-dialog {position:fixed;inset:0;z-index:250;display:flex;align-items:center;justify-content:center;padding:16px;background:#10231666;backdrop-filter:blur(4px);-webkit-app-region:no-drag;}
 .workspace-dialog:not([open]) {display:none;}
 .workspace-dialog-panel {width:min(640px,100%);max-height:85vh;overflow:auto;padding:28px;border:1px solid var(--border);border-radius:18px;background:var(--card-bg);color:var(--text);box-shadow:0 24px 100px #10231633;}
