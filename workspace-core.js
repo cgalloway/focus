@@ -18,6 +18,40 @@
     return null;
   }
 
+  function formatHoursMinutes(minutes) {
+    const total = Math.max(0, Math.round(Number(minutes) || 0));
+    const hours = Math.floor(total / 60);
+    const mins = total % 60;
+    if (hours && mins) return `${hours}h ${mins}m`;
+    if (hours) return `${hours}h`;
+    return `${mins}m`;
+  }
+
+  // Compact-bar line for the session queue. Hidden for an empty queue or a
+  // single task. Position is 1-based. "left" and the duration are the tasks
+  // after the current one — not the current task, and not ones already passed.
+  // Duration is Todoist-only (no Focus goal, no ten-minute fallback). The time
+  // segment is omitted when none of those tasks have a known duration.
+  // Returns null, or { position, left, time, text }.
+  function sessionProgress(tasks, currentIndex) {
+    const list = Array.isArray(tasks) ? tasks : [];
+    if (list.length < 2) return null;
+    const index = Number(currentIndex);
+    if (!Number.isInteger(index) || index < 0 || index >= list.length) return null;
+    const position = `Task ${index + 1} of ${list.length}`;
+    const left = `${list.length - index - 1} left`;
+    let minutes = 0;
+    let known = 0;
+    for (let i = index + 1; i < list.length; i++) {
+      const value = todoistMinutes(list[i]);
+      if (value == null) continue;
+      known += 1;
+      minutes += value;
+    }
+    const time = known > 0 ? `~${formatHoursMinutes(minutes)}` : '';
+    return { position, left, time, text: [position, left, time].filter(Boolean).join(' · ') };
+  }
+
   function dueDateKey(task) {
     return task?.due?.date?.slice(0, 10) || task?.dueDateKey || '';
   }
@@ -188,6 +222,7 @@
   const api = {
     estimate,
     todoistMinutes,
+    sessionProgress,
     pickTaskByQuery,
     plan,
     resolveInsertIndex,

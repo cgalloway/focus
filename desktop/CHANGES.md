@@ -1,3 +1,9 @@
+## 3.0.22 — Session progress on the compact bar
+
+- Show a secondary line under the task name, in the same gray as the timer status: `Task N of M · K left · ~Xh Ym`.
+- N is the current task’s place in the queue. K counts tasks after it. The time is the sum of those tasks’ Todoist durations, and it is left off when none of them have one.
+- Hide the line when the session is empty or has a single task. It updates as tasks are completed, skipped, navigated, or added, including `focus://add` and the local automation API.
+
 ## 3.0.21 — Insert, move, and replace session blocks
 
 - `/add` accepts an optional position (`at`, `before`, `after`) so a block of ids stays together at the top, an index, or beside another task.

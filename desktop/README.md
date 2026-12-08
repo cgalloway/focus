@@ -105,7 +105,12 @@ full window, adds tasks, navigates, moves the current task to the end, or remove
 it from the session. Enable Snap to screen edges there if desired. Drag the grip
 to move the pill. The +5 control appears on hover or keyboard focus and is also
 in the menu; it extends only the current countdown, preserving the task estimate.
-It is unavailable during breaks, overtime, or without a task.
+It is unavailable during breaks, overtime, or without a task. With two or more
+tasks, a line under the task name reads `Task N of M · K left · ~Xh Ym`: N is
+the current place in the queue, K is how many tasks come after it, and the time
+is the sum of those tasks’ Todoist durations (omitted when none are set). The
+line stays in step as the queue changes, including adds from `focus://add` and
+the automation API.
 
 ### Miniature task controls (3.0.9)
 
