@@ -4,6 +4,7 @@ const {
   plan,
   estimate,
   todoistMinutes,
+  sessionProgress,
   pickTaskByQuery,
   resolveInsertIndex,
   resolveMoveIndex,
@@ -46,6 +47,44 @@ test('todoistMinutes reports only the Todoist duration',()=>{
  assert.equal(todoistMinutes({id:'a'}),null);
  assert.equal(todoistMinutes({id:'a',duration:{unit:'day',amount:1}}),999);
  assert.equal(todoistMinutes(task('a',0)),null);
+});
+
+test('sessionProgress places the current task and sums Todoist durations after it', () => {
+  const tasks = [
+    task('passed', 10),
+    task('current', 25),
+    task('next', 40),
+    { id: 'unknown', content: 'unknown' },
+    task('last', 32)
+  ];
+  const line = sessionProgress(tasks, 1);
+  assert.equal(line.position, 'Task 2 of 5');
+  assert.equal(line.left, '3 left');
+  assert.equal(line.time, '~1h 12m');
+  assert.equal(line.text, 'Task 2 of 5 · 3 left · ~1h 12m');
+  assert.equal(sessionProgress(tasks, 0).text, 'Task 1 of 5 · 4 left · ~1h 37m');
+  assert.equal(sessionProgress(tasks, 4).text, 'Task 5 of 5 · 0 left');
+  assert.equal(sessionProgress(tasks, 4).time, '');
+});
+
+test('sessionProgress omits the time unless a later task has a Todoist duration', () => {
+  assert.equal(sessionProgress([task('a', 50), { id: 'b' }, { id: 'c' }], 0).text, 'Task 1 of 3 · 2 left');
+  assert.equal(sessionProgress([{ id: 'a' }, { id: 'b' }, task('c', 15)], 1).time, '~15m');
+  assert.equal(sessionProgress([{ id: 'now' }, task('b', 90), task('c', 30)], 0).time, '~2h');
+  assert.equal(sessionProgress([{ id: 'now' }, task('b', 1), task('c', 59)], 0).time, '~1h');
+  assert.equal(sessionProgress([{ id: 'now' }, task('b', 61)], 0).time, '~1h 1m');
+  assert.equal(sessionProgress([task('b', 1), { id: 'a', duration: { unit: 'day', amount: 1 } }], 0).time, '~16h 39m');
+  // A missing duration is unknown, not the ten-minute fallback, and a Focus
+  // goal is not consulted — sessionProgress only reads Todoist durations.
+  assert.equal(sessionProgress([task('current', 5), task('zero', 0), { id: 'plain' }], 0).text, 'Task 1 of 3 · 2 left');
+});
+
+test('sessionProgress hides for an empty queue, one task, or a bad index', () => {
+  assert.equal(sessionProgress([], 0), null);
+  assert.equal(sessionProgress([task('a', 10)], 0), null);
+  assert.equal(sessionProgress([task('a', 10), task('b', 10)], 2), null);
+  assert.equal(sessionProgress([task('a', 10), task('b', 10)], -1), null);
+  assert.equal(sessionProgress(null, 0), null);
 });
 
 test('pickTaskByQuery prefers today or overdue and reports ambiguous matches',()=>{

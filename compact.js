@@ -12,6 +12,27 @@
   const timeGroup = document.createElement('div'); timeGroup.className = 'compact-time-group';
   compactTimer.before(timeGroup); timeGroup.append(compactTimer);
   const status = document.createElement('span'); status.className = 'compact-status'; timeGroup.append(status);
+  const taskGroup = document.createElement('div'); taskGroup.className = 'compact-task-group';
+  compactTask.before(taskGroup); taskGroup.append(compactTask);
+  const sessionMeta = document.createElement('p');
+  sessionMeta.id = 'compactSessionMeta'; sessionMeta.className = 'compact-session-meta'; sessionMeta.hidden = true;
+  taskGroup.append(sessionMeta);
+  function renderSessionMeta() {
+    const progress = (typeof FocusWorkspaceCore !== 'undefined' && FocusWorkspaceCore.sessionProgress)
+      ? FocusWorkspaceCore.sessionProgress(tasks, currentIndex) : null;
+    const label = progress ? progress.text : '';
+    if (sessionMeta.dataset.label === label) return;
+    sessionMeta.dataset.label = label;
+    sessionMeta.replaceChildren();
+    if (!progress) { sessionMeta.hidden = true; sessionMeta.title = ''; return; }
+    sessionMeta.hidden = false;
+    sessionMeta.title = label;
+    sessionMeta.append(progress.position, ' · ');
+    const left = document.createElement('strong');
+    left.textContent = progress.left;
+    sessionMeta.append(left);
+    if (progress.time) sessionMeta.append(' · ', progress.time);
+  }
   const menu = document.createElement('button');
   menu.id = 'compactMenu'; menu.className = 'compact-btn'; menu.textContent = '•••';
   menu.title = 'Timer options'; menu.setAttribute('aria-label','Timer options'); menu.setAttribute('aria-haspopup','menu');
@@ -29,31 +50,51 @@
   measure.style.cssText='position:fixed;left:-100000px;top:0;visibility:hidden;white-space:pre;pointer-events:none;';
   measure.setAttribute('aria-hidden','true'); document.body.append(measure);
   let fitTimer=null, fitKey='', fitting=false, fitAgain=false;
+  function isShown(el) {
+    if (!el) return false;
+    const style = getComputedStyle(el);
+    return style.display !== 'none' && style.position !== 'absolute';
+  }
   async function fitTitle() {
     if (!isCompact || !focusBridge?.fitCompactContent) return;
     if (fitting) { fitAgain=true; return; }
     fitting=true;
     try {
-      const style=getComputedStyle(compactTask);
-      measure.style.font=style.font; measure.style.letterSpacing=style.letterSpacing;
-      measure.textContent=compactTask.textContent;
-      const children=Array.from(bar.children).filter(el=>getComputedStyle(el).display!=='none' && getComputedStyle(el).position!=='absolute');
-      const fixed=children.filter(el=>el!==compactTask).reduce((sum,el)=>sum+el.getBoundingClientRect().width,0);
+      const children=Array.from(bar.children).filter(isShown);
+      // The task column is the flexible slot. Its laid-out width is whatever
+      // space is left, so counting it as fixed would grow the window forever.
+      const fixed=children.filter(el=>el!==taskGroup && el!==compactTask).reduce((sum,el)=>sum+el.getBoundingClientRect().width,0);
       const bs=getComputedStyle(bar), body=getComputedStyle(document.body);
       const outer=(parseFloat(body.paddingLeft)||0)+(parseFloat(body.paddingRight)||0);
-      const titleVisible=children.includes(compactTask);
-      const width=Math.ceil((titleVisible?measure.getBoundingClientRect().width:0)+fixed+(parseFloat(bs.columnGap)||0)*(children.length-1)+(parseFloat(bs.paddingLeft)||0)+(parseFloat(bs.paddingRight)||0)+2+outer+4);
+      const titleVisible=!!(children.includes(taskGroup) && isShown(compactTask)) || children.includes(compactTask);
+      let textWidth=0;
+      if (titleVisible) {
+        const style=getComputedStyle(compactTask);
+        measure.style.font=style.font; measure.style.letterSpacing=style.letterSpacing;
+        measure.textContent=compactTask.textContent;
+        textWidth=measure.getBoundingClientRect().width;
+        // Size to the wider of the title and the session line, so the line
+        // doesn't ellipsize a short title and the title doesn't lose width.
+        if (isShown(sessionMeta)) {
+          const metaStyle=getComputedStyle(sessionMeta);
+          measure.style.font=metaStyle.font; measure.style.letterSpacing=metaStyle.letterSpacing;
+          measure.replaceChildren(...Array.from(sessionMeta.childNodes, node => node.cloneNode(true)));
+          textWidth=Math.max(textWidth, measure.getBoundingClientRect().width);
+        }
+      }
+      const width=Math.ceil(textWidth+fixed+(parseFloat(bs.columnGap)||0)*Math.max(0,children.length-1)+(parseFloat(bs.paddingLeft)||0)+(parseFloat(bs.paddingRight)||0)+2+outer+4);
       // Width first, then height for titles wider than the available display.
       await focusBridge.fitCompactContent(width,innerHeight);
       await new Promise(resolve=>requestAnimationFrame(resolve));
       if (isCompact) {
-        const height=titleVisible?Math.max(80,Math.ceil(compactTask.scrollHeight+36)):80;
+        const titleBox=titleVisible ? (isShown(taskGroup) ? taskGroup : compactTask) : null;
+        const height=titleBox?Math.max(80,Math.ceil(titleBox.scrollHeight+36)):80;
         await focusBridge.fitCompactContent(width,height);
       }
     } finally { fitting=false; if(fitAgain){fitAgain=false;queueFit(true);} }
   }
   function queueFit(force=false) {
-    const key=[isCompact,layout,compactTask.textContent,compactTimer.textContent.length,!!currentTask()].join('|');
+    const key=[isCompact,layout,compactTask.textContent,sessionMeta.textContent,sessionMeta.hidden,compactTimer.textContent.length,!!currentTask()].join('|');
     if(!force && key===fitKey) return;
     fitKey=key; clearTimeout(fitTimer); fitTimer=setTimeout(fitTitle,80);
   }
@@ -78,6 +119,7 @@
     compactComplete.setAttribute('aria-label',compactComplete.title);
     compactTask.title = task ? `${task.content} — open in Todoist` : 'Add Todoist tasks';
     if (!task) { compactTask.textContent='Add Todoist tasks'; compactTask.onclick=openTasks; }
+    renderSessionMeta();
     add.disabled = !task || isOnBreak || inOvertime || timerSeconds <= 0;
     queueFit();
     progress.style.transform = `scaleX(${Math.min(1,Math.max(0,inOvertime?1:1-timerSeconds/initialTimerSeconds))})`;

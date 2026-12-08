@@ -10,7 +10,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = 8777;
-const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
@@ -391,7 +391,132 @@ const base = {
       await ctx.close();
     }
 
-    console.log('all smoke tests passed');
+    // Session progress line under the compact task name. Counts tasks after the
+    // current one, sums only their Todoist durations, and follows navigation,
+    // focus://add, skip, and the empty queue.
+    {
+      const row = (id, content, minutes) => ({
+        id, content, project_id: 'P1', labels: [], due: null,
+        duration: minutes == null ? null : { unit: 'minute', amount: minutes },
+        checked: false, is_deleted: false
+      });
+      const queued = [
+        row('a', 'Whitney Pele · CS2', 8),
+        row('b', 'Second', 15),
+        row('c', 'Third', 20),
+        row('d', 'Fourth', 37),
+        row('e', 'No duration', null)
+      ];
+      const extra = row('extra', 'Added later', 5);
+      const { ctx, page, errors } = await boot(browser, {
+        items: [...queued, extra],
+        localStorage: {
+          ...base,
+          focus_session: JSON.stringify({ tasks: queued, currentIndex: 0, day: new Date().toISOString().slice(0, 10) }),
+          focus_session_at: String(Date.now())
+        }
+      });
+      await page.setViewportSize({ width: 960, height: 80 });
+      await page.evaluate(() => { if (!document.body.classList.contains('compact-mode')) toggleCompactMode(); });
+      await page.waitForFunction(() => {
+        const meta = document.getElementById('compactSessionMeta');
+        return meta && !meta.hidden && meta.textContent === 'Task 1 of 5 · 4 left · ~1h 12m';
+      });
+      const readLine = () => page.evaluate(() => {
+        const meta = document.getElementById('compactSessionMeta');
+        const status = document.querySelector('.compact-status');
+        const taskRect = compactTask.getBoundingClientRect();
+        const metaRect = meta.getBoundingClientRect();
+        const barRect = document.querySelector('.compact-bar').getBoundingClientRect();
+        const complete = document.getElementById('compactComplete').getBoundingClientRect();
+        const strong = meta.querySelector('strong');
+        return {
+          text: meta.hidden ? '' : meta.textContent,
+          hidden: meta.hidden,
+          title: compactTask.textContent,
+          strong: strong ? strong.textContent : '',
+          weight: strong ? getComputedStyle(strong).fontWeight : '',
+          metaColor: getComputedStyle(meta).color,
+          statusColor: getComputedStyle(status).color,
+          metaSize: getComputedStyle(meta).fontSize,
+          statusSize: getComputedStyle(status).fontSize,
+          below: meta.hidden || metaRect.top >= taskRect.bottom - 2,
+          aligned: meta.hidden || Math.abs(metaRect.left - taskRect.left) < 3,
+          withinTitle: meta.hidden || metaRect.right <= taskRect.right + 2,
+          insideBar: meta.hidden || (metaRect.top >= barRect.top - 1 && metaRect.bottom <= barRect.bottom + 1),
+          taskAfterControls: taskRect.left >= complete.right - 1,
+          taskNotTruncated: compactTask.scrollWidth <= compactTask.clientWidth + 1,
+          metaNotTruncated: meta.hidden || meta.scrollWidth <= meta.clientWidth + 1,
+          buttons: ['compactPlayPause', 'compactPrev', 'compactNext', 'compactSkip', 'compactComplete'].map(id => {
+            const rect = document.getElementById(id).getBoundingClientRect();
+            return { id, width: rect.width, height: rect.height };
+          }),
+          timerOnly: getComputedStyle(document.querySelector('.compact-task-group')).display
+        };
+      });
+      const opened = await readLine();
+      assert.strictEqual(opened.text, 'Task 1 of 5 · 4 left · ~1h 12m');
+      assert.strictEqual(opened.strong, '4 left');
+      assert.strictEqual(opened.title, 'Whitney Pele · CS2');
+      assert.ok(Number(opened.weight) >= 600, 'remaining count is bolder, got ' + opened.weight);
+      assert.strictEqual(opened.metaColor, opened.statusColor);
+      assert.strictEqual(opened.metaSize, opened.statusSize);
+      assert.strictEqual(opened.metaSize, '10px');
+      assert.strictEqual(opened.below, true, 'session line should sit under the task name');
+      assert.strictEqual(opened.aligned, true, 'session line should align with the task name');
+      assert.strictEqual(opened.withinTitle, true, 'session line should stay in the title column');
+      assert.strictEqual(opened.insideBar, true, 'session line should stay inside the pill');
+      assert.strictEqual(opened.taskAfterControls, true, 'title should stay to the right of the controls');
+      assert.strictEqual(opened.taskNotTruncated, true, 'task name should not be truncated');
+      assert.strictEqual(opened.metaNotTruncated, true, 'session line should not be truncated');
+      for (const button of opened.buttons) {
+        assert.ok(button.width >= 32 && button.height >= 32, button.id + ' keeps its hit target');
+      }
+      await page.evaluate(() => document.body.classList.add('compact-timer-only'));
+      assert.strictEqual(await page.evaluate(() => getComputedStyle(document.querySelector('.compact-task-group')).display), 'none');
+      await page.evaluate(() => document.body.classList.remove('compact-timer-only'));
+      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 12m');
+
+      await page.click('#compactNext');
+      assert.strictEqual((await readLine()).text, 'Task 2 of 5 · 3 left · ~57m');
+      await page.click('#compactPrev');
+      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 12m');
+      await page.click('#compactPrev');
+      const wrapped = await readLine();
+      assert.strictEqual(wrapped.text, 'Task 5 of 5 · 0 left');
+      assert.strictEqual(wrapped.strong, '0 left');
+      assert.strictEqual(wrapped.title, 'No duration');
+      await page.click('#compactNext');
+
+      await page.evaluate(() => window.focusHandleDeepLink({ action: 'add', ids: ['extra'] }));
+      assert.deepStrictEqual(await page.evaluate(() => tasks.map(task => String(task.id))), ['a', 'b', 'c', 'd', 'e', 'extra']);
+      const afterAdd = await readLine();
+      assert.strictEqual(afterAdd.text, 'Task 1 of 6 · 5 left · ~1h 17m');
+      assert.strictEqual(afterAdd.title, 'Whitney Pele · CS2');
+      // A Focus goal on a task with no Todoist duration must not invent time.
+      await page.evaluate(() => {
+        taskGoals.e = { minutes: 25, enabled: true, ts: Date.now() };
+        updateCompactBar();
+      });
+      assert.strictEqual((await readLine()).text, 'Task 1 of 6 · 5 left · ~1h 17m');
+
+      await page.click('#compactSkip');
+      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 2m');
+      await page.evaluate(() => { while (tasks.length > 1) compactSkip.click(); });
+      const single = await readLine();
+      assert.strictEqual(single.hidden, true);
+      assert.strictEqual(single.text, '');
+      assert.strictEqual(await page.evaluate(() => compactPrev.disabled && compactNext.disabled), true);
+      await page.click('#compactSkip');
+      const empty = await readLine();
+      assert.strictEqual(empty.hidden, true);
+      assert.strictEqual(empty.title, 'Add Todoist tasks');
+      assert.strictEqual(await page.evaluate(() => tasks.length), 0);
+      assert.deepStrictEqual(errors, [], 'no page errors');
+      await ctx.close();
+    }
+
+      console.log('all smoke tests passed');
   } finally {
     await browser.close();
     server.close();

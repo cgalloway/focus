@@ -8,6 +8,15 @@
 .compact-mode .compact-btn,.compact-mode .compact-play-wrap .compact-btn.play-pause {width:32px;height:32px;min-width:32px;}
 .compact-mode .compact-btn svg {width:16px;height:16px;}
 .compact-mode .compact-task {font-size:13px;line-height:18px;}
+/* Title and session line share the slot to the right of the controls. */
+.compact-task-group {flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:stretch;}
+.compact-mode .compact-task-group .compact-task {flex:0 1 auto;width:100%;min-width:0;}
+/* Match the timer's line box while the session line is showing, so the two
+   secondary labels sit on the same row. A lone title keeps its 18px line. */
+.compact-mode .compact-task-group:not(:has(.compact-session-meta[hidden])) .compact-task {line-height:calc(24px * 1.15);}
+.compact-session-meta {margin:0;font-size:10px;line-height:14px;letter-spacing:.03em;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+.compact-session-meta strong {font-weight:600;color:inherit;}
+.compact-mode.compact-timer-only:not(.compact-empty) .compact-task-group {display:none;}
 .compact-mode .compact-ring,.compact-mode #compactExpand {display:none;}
 .compact-mode .compact-nav {display:flex;flex-shrink:0;gap:4px;opacity:1;}
 .compact-mode #compactSkip {opacity:1;}
