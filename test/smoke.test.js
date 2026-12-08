@@ -543,7 +543,7 @@ const base = {
             || document.body.scrollHeight > window.innerHeight + 1
         };
       });
-      assert.match(settings.versionText, /Focus 3\.0\.23/);
+      assert.match(settings.versionText, /Focus 3\.0\.24/);
       assert.ok(
         settings.bodyOverflow === 'auto' || settings.bodyOverflow === 'scroll' || settings.versionVisible,
         'settings should unlock page scroll or already fit, got ' + JSON.stringify(settings)

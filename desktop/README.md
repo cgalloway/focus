@@ -92,6 +92,16 @@ preserve search selection and reuse unchanged search rows. The focus workspace
 keeps one vertical scroller on the session queue. Settings and first-run setup
 scroll the page instead, so the version footer stays reachable on short windows.
 
+### Actual vs planned history (3.0.24)
+
+The header clock opens **Focus history**. Completing a task logs actual running
+time versus a duration you set in Focus (Todoist estimates and the ten-minute
+default are not treated as planned). Idle auto-pause after five minutes without
+input, and pause on Mac sleep/lock, keep idle time out of the total. History is
+stored on this Mac at `~/Library/Application Support/Focus/focus-history.json`
+(Electron `userData`). A Todoist comment is queued on complete and retried if
+the network fails; skip/remove never writes a history row.
+
 ### Task duration policy (3.0.4)
 
 A duration explicitly selected in Focus takes priority. Otherwise, Focus reads

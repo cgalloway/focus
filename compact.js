@@ -108,8 +108,8 @@
   window.refreshCompactControls = () => {
     const task = currentTask();
     document.body.classList.toggle('compact-empty', !task);
-    status.textContent = isOnBreak ? 'Break' : inOvertime ? 'Overtime' : timerRunning ? 'Focusing' : timerSeconds < initialTimerSeconds ? 'Paused' : 'Ready';
-    if (notice) { status.textContent=notice; status.title=noticeTitle; } else status.title='';
+    status.textContent = isOnBreak ? 'Break' : inOvertime ? 'Overtime' : timerRunning ? 'Focusing' : _idlePaused ? 'Paused · idle' : timerSeconds < initialTimerSeconds ? 'Paused' : 'Ready';
+    if (notice) { status.textContent=notice; status.title=noticeTitle; } else status.title=_idlePaused ? 'Paused after 5 minutes without input' : '';
     if (_completing) { status.textContent='Saving…'; status.title='Completing in Todoist…'; }
     compactPlayPause.title = isOnBreak ? timerRunning ? 'Pause break' : timerSeconds < initialTimerSeconds ? 'Resume break' : 'Start break' : inOvertime ? 'Finish overtime' : timerRunning ? 'Pause focus' : timerSeconds < initialTimerSeconds ? 'Resume focus' : 'Start focusing';
     compactPlayPause.setAttribute('aria-label',compactPlayPause.title);

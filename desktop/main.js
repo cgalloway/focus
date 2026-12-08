@@ -1,11 +1,12 @@
 // Bundled UI at the original origin preserves existing user data.
-const { app, BrowserWindow, clipboard, ipcMain, shell, safeStorage, screen, Menu, protocol, net, dialog } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, shell, safeStorage, screen, Menu, protocol, net, dialog, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
 const appUpdate = require('./app-update');
 const automation = require('./automation-api');
+const historyStore = require('./focus-history-store');
 
 // Chromium only advertises a working AXPress for web buttons in extended
 // accessibility mode. Without this, System Events can find the Add Todoist
@@ -238,6 +239,54 @@ handle('focus:get-version', () => app.getVersion());
 handle('focus:get-token', () => readToken());
 handle('focus:set-token', (e, token) => typeof token === 'string' && writeToken(token));
 handle('focus:open-external', (e, url) => openExternal(url));
+handle('focus:get-idle-seconds', () => {
+  try { return powerMonitor.getSystemIdleTime(); }
+  catch { return 0; }
+});
+let commentFlushTimer = null;
+async function flushCommentQueue() {
+  const userData = app.getPath('userData');
+  const token = readToken();
+  if (!token) return;
+  let queue = historyStore.loadCommentQueue(userData);
+  if (!queue.length) return;
+  const remaining = [];
+  for (const item of queue) {
+    if (!item?.taskId || !item?.content) continue;
+    try {
+      const response = await net.fetch('https://api.todoist.com/api/v1/comments', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ task_id: item.taskId, content: item.content })
+      });
+      if (!response.ok) {
+        item.attempts = (Number(item.attempts) || 0) + 1;
+        if (item.attempts < 8) remaining.push(item);
+        continue;
+      }
+    } catch {
+      item.attempts = (Number(item.attempts) || 0) + 1;
+      if (item.attempts < 8) remaining.push(item);
+    }
+  }
+  historyStore.saveCommentQueue(userData, remaining);
+  if (remaining.length) {
+    clearTimeout(commentFlushTimer);
+    commentFlushTimer = setTimeout(() => flushCommentQueue(), 15000);
+  }
+}
+
+handle('focus:history-path', () => historyStore.historyPath(app.getPath('userData')));
+handle('focus:history-list', () => historyStore.loadHistory(app.getPath('userData')));
+handle('focus:history-append', (e, record) => historyStore.appendHistory(app.getPath('userData'), record));
+handle('focus:comment-enqueue', (e, item) => {
+  historyStore.enqueueComment(app.getPath('userData'), item);
+  flushCommentQueue();
+  return true;
+});
 
 handle('focus:toggle-compact', (e, isCompact, layout) => {
   if (!win || isCompactMode === !!isCompact) return;
@@ -502,6 +551,13 @@ if (!app.requestSingleInstanceLock()) {
     if (typeof app.setAccessibilitySupportEnabled === 'function') {
       app.setAccessibilitySupportEnabled(true);
     }
+    const notifyRenderer = channel => {
+      if (!win || win.isDestroyed()) return;
+      win.webContents.send(channel);
+    };
+    powerMonitor.on('suspend', () => notifyRenderer('focus:system-suspend'));
+    powerMonitor.on('lock-screen', () => notifyRenderer('focus:system-suspend'));
+    setTimeout(() => flushCommentQueue(), 5000);
     const bundled = new Set(require('./app-files.js'));
     protocol.handle('https', request => {
       const url = new URL(request.url);

@@ -19,6 +19,17 @@ contextBridge.exposeInMainWorld('focusAPI', {
   setCompactLayout: (layout) => ipcRenderer.invoke('focus:set-compact-layout', layout),
   showConfetti: () => ipcRenderer.invoke('focus:show-confetti'),
   openExternal: (url) => ipcRenderer.invoke('focus:open-external', url),
+  getIdleSeconds: () => ipcRenderer.invoke('focus:get-idle-seconds'),
+  historyPath: () => ipcRenderer.invoke('focus:history-path'),
+  listHistory: () => ipcRenderer.invoke('focus:history-list'),
+  appendHistory: (record) => ipcRenderer.invoke('focus:history-append', record),
+  enqueueComment: (item) => ipcRenderer.invoke('focus:comment-enqueue', item),
+  onSystemSuspend: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = () => callback();
+    ipcRenderer.on('focus:system-suspend', listener);
+    return () => ipcRenderer.removeListener('focus:system-suspend', listener);
+  },
   checkForUpdates: () => ipcRenderer.invoke('focus:check-for-updates'),
   installUpdate: () => ipcRenderer.invoke('focus:install-update'),
   onUpdateStatus: (callback) => {
