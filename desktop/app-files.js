@@ -8,6 +8,7 @@ module.exports = [
   'workspace.css',
   'workspace.js',
   'workspace-core.js',
+  'focus-history.js',
   'compact.js',
   'compact.css',
   'focus-sync.js',

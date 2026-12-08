@@ -1,3 +1,10 @@
+## 3.0.24 — Actual vs planned history
+
+- Track actual running time per Todoist task across sittings, with a 5-minute idle auto-pause (and pause on Mac sleep/lock) so idle time is not counted.
+- Planned time is only a duration set in Focus; otherwise history logs actual alone.
+- Completing a task writes a local history record and queues a Todoist comment such as `Focus: 12m actual vs 8m planned (+4m)`. Skip/remove does not log.
+- Add a History screen from the header clock button, with per-type averages and a combined CS summary.
+
 ## 3.0.23 — Settings scroll, and a larger compact task title
 
 - Unlock page scrolling while Settings (or first-run setup) is open, so the version line and update controls are reachable again.

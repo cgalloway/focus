@@ -250,6 +250,8 @@
     holdBackground();
     $('wsClose').onclick = closeDialog;
   }
+  window.openDialog = openDialog;
+  window.closeDialog = closeDialog;
   let pickerBusy = false;
   let pickerSignature = '';
   function renderTaskPicker() {
@@ -696,7 +698,7 @@
     timerControlsSignature = signature;
     const label = inOvertime ? 'Finish overtime' : isOnBreak ? (timerRunning ? 'Pause break' : timerSeconds < initialTimerSeconds ? 'Resume break' : 'Start break') : timerRunning ? 'Pause focus' : timerSeconds < initialTimerSeconds ? 'Resume focus' : 'Start focusing';
     if ($('startLabel').textContent !== label) $('startLabel').textContent = label;
-    const status = isOnBreak ? 'Take a breather' : inOvertime ? 'In the flow · overtime' : timerRunning ? 'In the flow' : timerSeconds < initialTimerSeconds ? 'Paused · take your time' : 'Ready when you are';
+    const status = isOnBreak ? 'Take a breather' : inOvertime ? 'In the flow · overtime' : timerRunning ? 'In the flow' : _idlePaused ? 'Paused · idle' : timerSeconds < initialTimerSeconds ? 'Paused · take your time' : 'Ready when you are';
     if ($('sessionStatus').textContent !== status) $('sessionStatus').textContent = status;
     const running = timerRunning || inOvertime;
     if (document.body.classList.contains('session-running') !== running) document.body.classList.toggle('session-running', running);
