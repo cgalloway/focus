@@ -49,6 +49,14 @@
 - Clear the quarantine flag on the new app so later updates do not hit the “code object is not signed at all” installer error.
 - The first install of an unsigned build still needs the one-time macOS allow.
 
+## 3.0.16 — Clear stale Todoist tasks from the picker
+
+- Store the Todoist sync token alongside the cached tasks and require them to match on restore; a mismatch forces a clean full sync, so completed or rescheduled tasks no longer linger as overdue.
+- Make **Refresh** in **Add Todoist tasks** and **Sync now** run a full sync.
+- Drop tasks from deleted or archived projects during incremental syncs.
+- Read due times with UTC offsets in local time, so tasks due today are not shifted a day.
+- Add a **Due today only** filter to the task picker.
+
 ## 3.0.15 — In-app auto-update
 
 - Check GitHub’s `desktop-latest` release on launch and from **Focus → Check for Updates…** or Settings → **Check for updates**.
