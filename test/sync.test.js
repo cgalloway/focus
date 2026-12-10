@@ -94,7 +94,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   mode = 'ok';
   hangResolvers.forEach(r => r()); hangResolvers = [];
   await p1;
-  await sleep(20);              // let the queued rerun finish
+  // The mid-flight caller only queues another pass; that pass starts after p1
+  // resolves, so wait for it instead of a fixed sleep (CI can outrun 20ms).
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const getsSoFar = requests.filter(r => r.method === 'GET' && r.url.endsWith('/tasks/T1'));
+    if (getsSoFar.length >= 2 && posts().length >= 1) break;
+    await sleep(10);
+  }
   const finalBlob = JSON.parse(remoteDesc.startsWith('FS0:') ? remoteDesc.slice(4) : 'null');
   // The rerun must have pushed the session change made mid-flight.
   const gets = requests.filter(r => r.method === 'GET' && r.url.endsWith('/tasks/T1'));
