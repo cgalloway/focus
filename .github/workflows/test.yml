@@ -1,4 +1,4 @@
-# Runs the unit tests (sync engine, service worker) and the headless-browser
+# Runs the unit tests (sync engine, service worker, every desktop/test file) and the headless-browser
 # smoke test on every pull request and on pushes to main. The app has no build
 # step; this is purely a safety net for the sync and timer logic.
 name: Tests
@@ -7,8 +7,6 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths-ignore:
-      - 'desktop/**'
 
 jobs:
   test:
