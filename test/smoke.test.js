@@ -543,7 +543,7 @@ const base = {
             || document.body.scrollHeight > window.innerHeight + 1
         };
       });
-      assert.match(settings.versionText, /Focus 3\.0\.24/);
+      assert.match(settings.versionText, /Focus 3\.0\.25/);
       assert.ok(
         settings.bodyOverflow === 'auto' || settings.bodyOverflow === 'scroll' || settings.versionVisible,
         'settings should unlock page scroll or already fit, got ' + JSON.stringify(settings)
@@ -563,6 +563,39 @@ const base = {
         focusShell.bodyOverflow === 'hidden' || focusShell.bodyOverflow === 'clip',
         'focus workspace should keep a non-scrolling page shell, got ' + focusShell.bodyOverflow
       );
+      assert.deepStrictEqual(errors, [], 'no page errors');
+      await ctx.close();
+    }
+
+    // History plan: with no Focus duration, completing a task logs its
+    // Todoist duration as the plan; a Focus duration wins over it.
+    for (const { goals, expectMinutes, expectSource } of [
+      { goals: null, expectMinutes: 8, expectSource: 'todoist' },
+      { goals: { H1: { minutes: 12, enabled: true, ts: 1 } }, expectMinutes: 12, expectSource: 'focus' }
+    ]) {
+      const timed = { ...TASK, id: 'H1', content: 'Benjamin Sparks · DB4 ⚠️ no reply', duration: { amount: 8, unit: 'minute' } };
+      const ls = {
+        ...base,
+        focus_session: JSON.stringify({ tasks: [timed], currentIndex: 0, day: new Date().toISOString().slice(0, 10) }),
+        focus_elapsed_v1: JSON.stringify({ H1: 180 })
+      };
+      if (goals) ls.focus_goals_v1 = JSON.stringify(goals);
+      const { ctx, page, errors } = await boot(browser, { localStorage: ls, items: [timed] });
+      // Acknowledge the item_close command so completion goes through.
+      await page.route('https://api.todoist.com/api/v1/sync', async r => {
+        const commands = new URLSearchParams(r.request().postData() || '').get('commands');
+        if (!commands) return r.fallback();
+        const sync_status = {};
+        for (const c of JSON.parse(commands)) sync_status[c.uuid] = 'ok';
+        return r.fulfill({ json: { sync_status, sync_token: 'tok3', full_sync: false, items: [], projects: [] } });
+      });
+      await page.click('#completeBtn');
+      await page.waitForFunction(() => (JSON.parse(localStorage.getItem('focus_history_v1') || '{"records":[]}').records || []).length > 0, null, { timeout: 5000 });
+      const rec = await page.evaluate(() => JSON.parse(localStorage.getItem('focus_history_v1')).records[0]);
+      assert.strictEqual(rec.plannedMinutes, expectMinutes, 'planned minutes: ' + JSON.stringify(rec));
+      assert.strictEqual(rec.plannedSource, expectSource, 'planned source: ' + JSON.stringify(rec));
+      assert.strictEqual(rec.actualMinutes, 3, 'actual minutes from elapsed: ' + JSON.stringify(rec));
+      assert.strictEqual(rec.type, 'DB4', 'type ignores the trailing note: ' + JSON.stringify(rec));
       assert.deepStrictEqual(errors, [], 'no page errors');
       await ctx.close();
     }

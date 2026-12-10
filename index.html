@@ -794,7 +794,7 @@
                 <!-- Bumped with every release, in lockstep with sw.js's
                      CACHE_VERSION, so this always names the build actually
                      running on this device. -->
-                <div class="app-version">Focus 3.0.24 · Your space for meaningful work</div>
+                <div class="app-version">Focus 3.0.25 · Your space for meaningful work</div>
                 <div class="app-update" id="appUpdate" hidden>
                     <span id="appUpdateStatus" role="status"></span>
                     <button type="button" class="session-action-btn" id="checkUpdateBtn">Check for updates</button>
@@ -3430,13 +3430,14 @@
                 flushElapsed();
             }
             const actual = localActualFor(id);
-            const plannedMinutes = History
-                ? History.plannedMinutesFromGoal(goalFor(task))
-                : (goalActive(task) ? goalFor(task).minutes : null);
+            const plan = History
+                ? History.plannedFor(task, goalFor(task))
+                : { minutes: goalActive(task) ? goalFor(task).minutes : null, source: goalActive(task) ? 'focus' : null };
             const historyRecord = History ? History.buildCompletionRecord({
                 task,
                 projectName: projects[task.project_id]?.name || 'Inbox',
-                plannedMinutes,
+                plannedMinutes: plan.minutes,
+                plannedSource: plan.source,
                 actualSeconds: actual.seconds,
                 sittings: actual.sittings,
                 completedAt: new Date().toISOString()
@@ -3603,9 +3604,9 @@
                 const diffClass = row.plannedMinutes == null ? '' : Number(row.differenceMinutes) > 0 ? 'over' : Number(row.differenceMinutes) < 0 ? 'under' : '';
                 return `<div class="history-row"><div><strong>${escHtml(row.content || 'Task')}</strong><small>${escHtml(row.type)} · ${escHtml(row.project || 'Inbox')} · ${escHtml(formatHistoryWhen(row.completedAt))} · ${row.sittings || 1} sitting${(row.sittings || 1) === 1 ? '' : 's'}</small></div><div class="history-metrics">${row.actualMinutes}m actual${row.plannedMinutes == null ? '' : ` · ${row.plannedMinutes}m plan`}<div class="${diffClass}">${escHtml(diff)}</div></div></div>`;
             }).join('');
-            const body = `${chips.length ? `<div class="history-summary">${chips.join('')}</div>` : ''}${rowsHtml ? `<div class="history-list">${rowsHtml}</div>` : '<div class="history-empty">Complete a task in Focus to start the log. Planned time only appears when you set a duration in Focus.</div>'}${historyPath ? `<p class="history-path">Saved on this Mac at ${escHtml(historyPath)}</p>` : '<p class="history-path">Saved in this browser’s local Focus history.</p>'}`;
+            const body = `${chips.length ? `<div class="history-summary">${chips.join('')}</div>` : ''}${rowsHtml ? `<div class="history-list">${rowsHtml}</div>` : '<div class="history-empty">Complete a task in Focus to start the log. Planned time is the duration you set in Focus, or the Todoist duration when you didn’t set one.</div>'}${historyPath ? `<p class="history-path">Saved on this Mac at ${escHtml(historyPath)}</p>` : '<p class="history-path">Saved in this browser’s local Focus history.</p>'}`;
             if (typeof window.openDialog === 'function') {
-                window.openDialog('Focus history', 'Actual time versus the duration you set in Focus. Skipped tasks are not logged.', body, 'Focus history');
+                window.openDialog('Focus history', 'Actual time versus the planned duration: the one you set in Focus, or the task’s Todoist duration. Skipped tasks are not logged.', body, 'Focus history');
             } else {
                 alert(records.length ? `${records.length} completed Focus tasks logged.` : 'No Focus history yet.');
             }

@@ -1,3 +1,9 @@
+## 3.0.25 — History uses Todoist durations as the plan
+
+- When a task has no duration set in Focus, history and the Todoist comment now use its Todoist duration as the plan, so rows show `8m plan` instead of `no plan`. A Focus duration still wins, and the 10-minute default never counts as a plan.
+- Records note where the plan came from (`plannedSource`: `focus` or `todoist`). Entries logged before this update keep `no plan`.
+- Read the task type even when a note follows it, so `Name · DB4 ⚠️ no reply` counts as DB4 instead of Other.
+
 ## 3.0.24 — Actual vs planned history
 
 - Track actual running time per Todoist task across sittings, with a 5-minute idle auto-pause (and pause on Mac sleep/lock) so idle time is not counted.

@@ -7,6 +7,8 @@ const {
   parseTaskType,
   formatFocusComment,
   plannedMinutesFromGoal,
+  plannedMinutesFromTodoist,
+  plannedFor,
   accrueOpenWindow,
   markSitting,
   workTotals,
@@ -29,7 +31,26 @@ test('parseTaskType reads the segment after the last middle dot and known tokens
   assert.equal(parseTaskType('Name · Midterm'), 'Midterm');
 });
 
-test('plannedMinutesFromGoal ignores Todoist-style fallbacks and blank goals', () => {
+test('parseTaskType keeps the type when a note follows it', () => {
+  assert.equal(parseTaskType('Jenna Weiss · DB4'), 'DB4');
+  assert.equal(parseTaskType('Benjamin Sparks · DB4 ⚠️ no reply'), 'DB4');
+  assert.equal(parseTaskType('Izabella Om · DB4 ⚠️ missing'), 'DB4');
+  assert.equal(parseTaskType('Whitney Pele · CS2 ⚠️ late'), 'CS2');
+  assert.equal(parseTaskType('Name · ⚠️ only a note'), 'Other');
+});
+
+test('plannedFor prefers a Focus duration, then the Todoist duration, never the default', () => {
+  const todoist8 = { id: '1', duration: { amount: 8, unit: 'minute' } };
+  assert.deepEqual(plannedFor(todoist8, null), { minutes: 8, source: 'todoist' });
+  assert.deepEqual(plannedFor(todoist8, { minutes: 12 }), { minutes: 12, source: 'focus' });
+  assert.deepEqual(plannedFor({ id: '2' }, null), { minutes: null, source: null });
+  assert.deepEqual(plannedFor({ id: '3', duration: null }, { minutes: 0 }), { minutes: null, source: null });
+  assert.equal(plannedMinutesFromTodoist({ duration: { amount: 1, unit: 'day' } }), 999);
+  assert.equal(plannedMinutesFromTodoist({ duration: { amount: 0, unit: 'minute' } }), null);
+  assert.equal(plannedMinutesFromTodoist({ duration: { amount: 5, unit: 'hour' } }), null);
+});
+
+test('plannedMinutesFromGoal reads only an explicit Focus duration', () => {
   assert.equal(plannedMinutesFromGoal({ minutes: 8 }), 8);
   assert.equal(plannedMinutesFromGoal(null), null);
   assert.equal(plannedMinutesFromGoal({ minutes: 0 }), null);
