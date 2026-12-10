@@ -392,7 +392,7 @@ const base = {
     }
 
     // Session progress line under the compact task name. Counts tasks after the
-    // current one, sums only their Todoist durations, and follows navigation,
+    // current one, sums the timer lengths (current timer + later tasks), and follows navigation,
     // focus://add, skip, and the empty queue.
     {
       const row = (id, content, minutes) => ({
@@ -420,7 +420,7 @@ const base = {
       await page.evaluate(() => { if (!document.body.classList.contains('compact-mode')) toggleCompactMode(); });
       await page.waitForFunction(() => {
         const meta = document.getElementById('compactSessionMeta');
-        return meta && !meta.hidden && meta.textContent === 'Task 1 of 5 · 4 left · ~1h 12m';
+        return meta && !meta.hidden && meta.textContent === 'Task 1 of 5 · 4 left · ~1h 30m';
       });
       const readLine = () => page.evaluate(() => {
         const meta = document.getElementById('compactSessionMeta');
@@ -455,7 +455,7 @@ const base = {
         };
       });
       const opened = await readLine();
-      assert.strictEqual(opened.text, 'Task 1 of 5 · 4 left · ~1h 12m');
+      assert.strictEqual(opened.text, 'Task 1 of 5 · 4 left · ~1h 30m');
       assert.strictEqual(opened.strong, '4 left');
       assert.strictEqual(opened.title, 'Whitney Pele · CS2');
       assert.ok(Number(opened.weight) >= 600, 'remaining count is bolder, got ' + opened.weight);
@@ -476,15 +476,20 @@ const base = {
       await page.evaluate(() => document.body.classList.add('compact-timer-only'));
       assert.strictEqual(await page.evaluate(() => getComputedStyle(document.querySelector('.compact-task-group')).display), 'none');
       await page.evaluate(() => document.body.classList.remove('compact-timer-only'));
-      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 12m');
+      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 30m');
+
+      // The current task counts by what is left on its timer, live.
+      await page.evaluate(() => { timerSeconds = 61; updateCompactBar(); });
+      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 24m');
+      await page.evaluate(() => { timerSeconds = initialTimerSeconds; updateCompactBar(); });
 
       await page.click('#compactNext');
-      assert.strictEqual((await readLine()).text, 'Task 2 of 5 · 3 left · ~57m');
+      assert.strictEqual((await readLine()).text, 'Task 2 of 5 · 3 left · ~1h 22m');
       await page.click('#compactPrev');
-      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 12m');
+      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 30m');
       await page.click('#compactPrev');
       const wrapped = await readLine();
-      assert.strictEqual(wrapped.text, 'Task 5 of 5 · 0 left');
+      assert.strictEqual(wrapped.text, 'Task 5 of 5 · 0 left · ~10m');
       assert.strictEqual(wrapped.strong, '0 left');
       assert.strictEqual(wrapped.title, 'No duration');
       await page.click('#compactNext');
@@ -492,17 +497,17 @@ const base = {
       await page.evaluate(() => window.focusHandleDeepLink({ action: 'add', ids: ['extra'] }));
       assert.deepStrictEqual(await page.evaluate(() => tasks.map(task => String(task.id))), ['a', 'b', 'c', 'd', 'e', 'extra']);
       const afterAdd = await readLine();
-      assert.strictEqual(afterAdd.text, 'Task 1 of 6 · 5 left · ~1h 17m');
+      assert.strictEqual(afterAdd.text, 'Task 1 of 6 · 5 left · ~1h 35m');
       assert.strictEqual(afterAdd.title, 'Whitney Pele · CS2');
-      // A Focus goal on a task with no Todoist duration must not invent time.
+      // A Focus duration replaces the ten-minute fallback, as on the timer.
       await page.evaluate(() => {
         taskGoals.e = { minutes: 25, enabled: true, ts: Date.now() };
         updateCompactBar();
       });
-      assert.strictEqual((await readLine()).text, 'Task 1 of 6 · 5 left · ~1h 17m');
+      assert.strictEqual((await readLine()).text, 'Task 1 of 6 · 5 left · ~1h 50m');
 
       await page.click('#compactSkip');
-      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 2m');
+      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 42m');
       await page.evaluate(() => { while (tasks.length > 1) compactSkip.click(); });
       const single = await readLine();
       assert.strictEqual(single.hidden, true);
@@ -543,7 +548,7 @@ const base = {
             || document.body.scrollHeight > window.innerHeight + 1
         };
       });
-      assert.match(settings.versionText, /Focus 3\.0\.25/);
+      assert.match(settings.versionText, /Focus 3\.0\.26/);
       assert.ok(
         settings.bodyOverflow === 'auto' || settings.bodyOverflow === 'scroll' || settings.versionVisible,
         'settings should unlock page scroll or already fit, got ' + JSON.stringify(settings)

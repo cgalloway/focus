@@ -49,7 +49,7 @@ test('todoistMinutes reports only the Todoist duration',()=>{
  assert.equal(todoistMinutes(task('a',0)),null);
 });
 
-test('sessionProgress places the current task and sums Todoist durations after it', () => {
+test('sessionProgress counts the current timer plus each later task at its timer length', () => {
   const tasks = [
     task('passed', 10),
     task('current', 25),
@@ -57,26 +57,32 @@ test('sessionProgress places the current task and sums Todoist durations after i
     { id: 'unknown', content: 'unknown' },
     task('last', 32)
   ];
+  // Current task at its full length when no live seconds are given.
   const line = sessionProgress(tasks, 1);
   assert.equal(line.position, 'Task 2 of 5');
   assert.equal(line.left, '3 left');
-  assert.equal(line.time, '~1h 12m');
-  assert.equal(line.text, 'Task 2 of 5 · 3 left · ~1h 12m');
-  assert.equal(sessionProgress(tasks, 0).text, 'Task 1 of 5 · 4 left · ~1h 37m');
-  assert.equal(sessionProgress(tasks, 4).text, 'Task 5 of 5 · 0 left');
-  assert.equal(sessionProgress(tasks, 4).time, '');
+  assert.equal(line.time, '~1h 47m'); // 25 + 40 + 10 (fallback) + 32
+  assert.equal(line.text, 'Task 2 of 5 · 3 left · ~1h 47m');
+  // Live timer seconds replace the current task's length, rounded up.
+  assert.equal(sessionProgress(tasks, 1, { currentSeconds: 15 * 60 }).time, '~1h 37m');
+  assert.equal(sessionProgress(tasks, 1, { currentSeconds: 14 * 60 + 1 }).time, '~1h 37m');
+  assert.equal(sessionProgress(tasks, 1, { currentSeconds: 0 }).time, '~1h 22m');
+  assert.equal(sessionProgress(tasks, 0).text, 'Task 1 of 5 · 4 left · ~1h 57m');
+  // The last task still shows its own remaining time.
+  assert.equal(sessionProgress(tasks, 4).text, 'Task 5 of 5 · 0 left · ~32m');
+  assert.equal(sessionProgress(tasks, 4, { currentSeconds: 90 }).time, '~2m');
 });
 
-test('sessionProgress omits the time unless a later task has a Todoist duration', () => {
-  assert.equal(sessionProgress([task('a', 50), { id: 'b' }, { id: 'c' }], 0).text, 'Task 1 of 3 · 2 left');
-  assert.equal(sessionProgress([{ id: 'a' }, { id: 'b' }, task('c', 15)], 1).time, '~15m');
-  assert.equal(sessionProgress([{ id: 'now' }, task('b', 90), task('c', 30)], 0).time, '~2h');
-  assert.equal(sessionProgress([{ id: 'now' }, task('b', 1), task('c', 59)], 0).time, '~1h');
-  assert.equal(sessionProgress([{ id: 'now' }, task('b', 61)], 0).time, '~1h 1m');
-  assert.equal(sessionProgress([task('b', 1), { id: 'a', duration: { unit: 'day', amount: 1 } }], 0).time, '~16h 39m');
-  // A missing duration is unknown, not the ten-minute fallback, and a Focus
-  // goal is not consulted — sessionProgress only reads Todoist durations.
-  assert.equal(sessionProgress([task('current', 5), task('zero', 0), { id: 'plain' }], 0).text, 'Task 1 of 3 · 2 left');
+test('sessionProgress uses Focus durations first, then Todoist, then ten minutes', () => {
+  const goals = { b: { minutes: 15 }, c: { minutes: 7 } };
+  // b: Focus 15 beats Todoist 50; c: Focus 7 with no Todoist; d: fallback 10.
+  const tasks = [task('a', 5), task('b', 50), { id: 'c' }, { id: 'd' }];
+  assert.equal(sessionProgress(tasks, 0, { goals, currentSeconds: 300 }).time, '~37m');
+  assert.equal(sessionProgress(tasks, 0, { currentSeconds: 300 }).time, '~1h 15m');
+  assert.equal(sessionProgress([{ id: 'now' }, task('b', 1), task('c', 59)], 0, { currentSeconds: 0 }).time, '~1h');
+  assert.equal(sessionProgress([task('b', 1), { id: 'a', duration: { unit: 'day', amount: 1 } }], 0).time, '~16h 40m');
+  assert.equal(sessionProgress([task('a', 5)], 0), null);
+  assert.equal(sessionProgress([task('a', 5), task('b', 5)], 2), null);
 });
 
 test('sessionProgress hides for an empty queue, one task, or a bad index', () => {

@@ -1,3 +1,9 @@
+## 3.0.26 — Time left matches the Focus timer
+
+- The `~Xm` on the compact bar's session line now adds what is left on the current timer to the length each later task's timer will start at (Focus duration, then Todoist duration, then 10 minutes). It counts down live while you focus.
+- During a break the current task counts at its full length; during overtime it counts as 0.
+- The time is always shown, including on the last task.
+
 ## 3.0.25 — History uses Todoist durations as the plan
 
 - When a task has no duration set in Focus, history and the Todoist comment now use its Todoist duration as the plan, so rows show `8m plan` instead of `no plan`. A Focus duration still wins, and the 10-minute default never counts as a plan.

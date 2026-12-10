@@ -121,7 +121,9 @@ in the menu; it extends only the current countdown, preserving the task estimate
 It is unavailable during breaks, overtime, or without a task. With two or more
 tasks, a line under the task name reads `Task N of M · K left · ~Xh Ym`: N is
 the current place in the queue, K is how many tasks come after it, and the time
-is the sum of those tasks’ Todoist durations (omitted when none are set). The
+is what the timer will run: the time left on the current countdown plus each
+later task’s timer length (Focus duration, then Todoist duration, then 10
+minutes). During a break the current task counts in full. The
 line stays in step as the queue changes, including adds from `focus://add` and
 the automation API.
 

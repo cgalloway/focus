@@ -28,28 +28,26 @@
   }
 
   // Compact-bar line for the session queue. Hidden for an empty queue or a
-  // single task. Position is 1-based. "left" and the duration are the tasks
-  // after the current one — not the current task, and not ones already passed.
-  // Duration is Todoist-only (no Focus goal, no ten-minute fallback). The time
-  // segment is omitted when none of those tasks have a known duration.
-  // Returns null, or { position, left, time, text }.
-  function sessionProgress(tasks, currentIndex) {
+  // single task. Position is 1-based. "left" counts the tasks after the
+  // current one. The time is what the Focus timer will actually run: the
+  // current task's remaining timer seconds (rounded up to a minute; pass 0
+  // during overtime), plus each later task at the length its timer would
+  // start at (Focus duration, then Todoist duration, then ten minutes — see
+  // estimate). With no currentSeconds the current task counts at its full
+  // length. Returns null, or { position, left, time, text }.
+  function sessionProgress(tasks, currentIndex, { goals = {}, currentSeconds } = {}) {
     const list = Array.isArray(tasks) ? tasks : [];
     if (list.length < 2) return null;
     const index = Number(currentIndex);
     if (!Number.isInteger(index) || index < 0 || index >= list.length) return null;
     const position = `Task ${index + 1} of ${list.length}`;
     const left = `${list.length - index - 1} left`;
-    let minutes = 0;
-    let known = 0;
-    for (let i = index + 1; i < list.length; i++) {
-      const value = todoistMinutes(list[i]);
-      if (value == null) continue;
-      known += 1;
-      minutes += value;
-    }
-    const time = known > 0 ? `~${formatHoursMinutes(minutes)}` : '';
-    return { position, left, time, text: [position, left, time].filter(Boolean).join(' · ') };
+    const secs = Number(currentSeconds);
+    let minutes = Number.isFinite(secs) ? Math.ceil(Math.max(0, secs) / 60)
+      : estimate(list[index] || {}, goals || {});
+    for (let i = index + 1; i < list.length; i++) minutes += estimate(list[i] || {}, goals || {});
+    const time = `~${formatHoursMinutes(minutes)}`;
+    return { position, left, time, text: [position, left, time].join(' · ') };
   }
 
   function dueDateKey(task) {
