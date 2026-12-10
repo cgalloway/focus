@@ -19,7 +19,12 @@
   taskGroup.append(sessionMeta);
   function renderSessionMeta() {
     const progress = (typeof FocusWorkspaceCore !== 'undefined' && FocusWorkspaceCore.sessionProgress)
-      ? FocusWorkspaceCore.sessionProgress(tasks, currentIndex) : null;
+      ? FocusWorkspaceCore.sessionProgress(tasks, currentIndex, {
+          goals: typeof taskGoals !== 'undefined' ? taskGoals : {},
+          // Live countdown while focusing or paused; during a break the
+          // current task has not started, so it counts at its full length.
+          currentSeconds: inOvertime ? 0 : isOnBreak ? undefined : timerSeconds
+        }) : null;
     const label = progress ? progress.text : '';
     if (sessionMeta.dataset.label === label) return;
     sessionMeta.dataset.label = label;
