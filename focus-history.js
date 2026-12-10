@@ -21,12 +21,35 @@
     return '0m';
   }
 
-  // Planned is only an explicit Focus duration. Todoist estimates and the
-  // ten-minute default stay out of history.
+  // An explicit Focus duration on its own. Kept for callers that only care
+  // about the Focus side.
   function plannedMinutesFromGoal(goal) {
     const minutes = Number(goal?.minutes);
     if (!Number.isFinite(minutes) || minutes <= 0) return null;
     return Math.min(999, Math.ceil(minutes));
+  }
+
+  // The task's Todoist duration in minutes, or null when it has none.
+  function plannedMinutesFromTodoist(task) {
+    const duration = task?.duration;
+    if (!duration) return null;
+    const amount = Number(duration.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    const minutes = duration.unit === 'minute' ? amount
+      : duration.unit === 'day' ? amount * 1440
+      : NaN;
+    if (!Number.isFinite(minutes) || minutes <= 0) return null;
+    return Math.min(999, Math.ceil(minutes));
+  }
+
+  // Planned time is what the timer counted down from: a Focus duration first,
+  // then the Todoist duration. The ten-minute default never counts as a plan.
+  function plannedFor(task, goal) {
+    const focus = plannedMinutesFromGoal(goal);
+    if (focus != null) return { minutes: focus, source: 'focus' };
+    const todoist = plannedMinutesFromTodoist(task);
+    if (todoist != null) return { minutes: todoist, source: 'todoist' };
+    return { minutes: null, source: null };
   }
 
   function parseTaskType(content) {
@@ -45,6 +68,9 @@
     if (segment) {
       const compact = segment.replace(/\s+/g, ' ').trim();
       if (/^[A-Za-z0-9][A-Za-z0-9 _/-]{0,15}$/.test(compact)) return compact;
+      // Trailing notes such as "DB4 ⚠️ no reply" keep the type in front.
+      const lead = compact.split(/[^A-Za-z0-9 _/-]/)[0].trim();
+      if (lead && /^[A-Za-z0-9][A-Za-z0-9 _/-]{0,15}$/.test(lead)) return lead;
     }
     return 'Other';
   }
@@ -108,6 +134,7 @@
     task,
     projectName,
     plannedMinutes,
+    plannedSource,
     actualSeconds,
     sittings,
     completedAt
@@ -121,6 +148,7 @@
       project: String(projectName || 'Inbox'),
       type,
       plannedMinutes: planned,
+      plannedSource: planned == null ? null : (plannedSource === 'todoist' ? 'todoist' : 'focus'),
       actualMinutes,
       differenceMinutes: planned == null ? null : actualMinutes - planned,
       completedAt: completedAt || new Date().toISOString(),
@@ -197,6 +225,8 @@
     roundMinutes,
     formatSignedMinutes,
     plannedMinutesFromGoal,
+    plannedMinutesFromTodoist,
+    plannedFor,
     parseTaskType,
     formatFocusComment,
     accrueOpenWindow,
