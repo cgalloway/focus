@@ -2157,12 +2157,7 @@
                 // checkpoint knows the true remaining time and takes over.
                 restoreRunningTimer();
                 updateCompactBar();
-                loadProjects().then(() => {
-                    renderCurrentTask();
-                    if (taskOrderOverlay.classList.contains('active')) renderTaskList();
-                });
-                // Pre-warm the all-tasks cache so opening Manage Tasks is instant.
-                loadAllTasks();
+                refreshTaskData();
                 checkDayRollover();
                 // Pull the other device's state. Runs after restoreSession() so
                 // the merge compares against what's actually loaded here.
@@ -2176,18 +2171,25 @@
         // Background poll: sync every 45 seconds and merge changes into the
         // session. Only re-renders the Manage Tasks list when no drag is active
         // so we don't interrupt the user mid-reorder.
+        // Keep changes pending even if another caller (e.g. Settings) fetched them.
+        let taskRevision = 0, renderedTaskRevision = -1;
         async function refreshTaskData(opts) {
             if (!apiToken || document.visibilityState !== 'visible') return;
             if (!await syncNow(opts)) return;
-            allTasks = Object.values(itemsById);
-            applyItemsToSession();
-            trySessionRefill(); // restore remote-session tasks whose bodies just arrived
-            persistSession();
-            renderCurrentTask();
-            updateCompactBar();
-            if (taskOrderOverlay.classList.contains('active') && draggedIndex === null) {
-                renderTaskList();
-                searchTasks(taskSearchInput.value);
+            if (renderedTaskRevision !== taskRevision || localDateKey() !== _statsDay) {
+                const hadSession = tasks.length > 0;
+                allTasks = Object.values(itemsById);
+                applyItemsToSession();
+                trySessionRefill(); // restore remote-session tasks whose bodies just arrived
+                // An empty first launch must not overwrite another device’s session.
+                if (hadSession || tasks.length) persistSession();
+                renderCurrentTask();
+                updateCompactBar();
+                if (taskOrderOverlay.classList.contains('active') && draggedIndex === null) {
+                    renderTaskList();
+                    searchTasks(taskSearchInput.value);
+                }
+                renderedTaskRevision = taskRevision;
             }
             checkDayRollover(); // catches the app left running across midnight
             // Midnight rollover of the stats display: reset the today line and
@@ -2224,14 +2226,7 @@
                 // Coming back to the app is a natural retry point, so this pull
                 // ignores any failure backoff the automated polls are honouring.
                 FocusSync.sync({ force: true });
-                syncNow({ force: true }).then(() => {
-                    allTasks = Object.values(itemsById);
-                    applyItemsToSession();
-                    trySessionRefill();
-                    renderCurrentTask();
-                    updateCompactBar();
-                    checkDayRollover();
-                });
+                refreshTaskData({ force: true });
             }
         });
         // pagehide is the only reliably-delivered "app is going away" event in
@@ -2824,6 +2819,7 @@
             // 45s delta returns no items, and re-serialising every task for it
             // was the biggest recurring main-thread cost in the app.
             const itemsChanged = data.full_sync || token === '*' || data.items.length > 0 || droppedProjects.size > 0;
+            if (itemsChanged || data.projects?.length) taskRevision++;
             if (itemsChanged) persistItemStore(); else persistSyncToken();
             _syncSucceededThisRun = true;
             return true;
@@ -2891,12 +2887,7 @@
             const originalText = refreshBtn.innerHTML;
             refreshBtn.innerHTML = 'Refreshing…';
             try {
-                await syncNow({ force: true }); // the user asked — ignore any backoff
-                allTasks = Object.values(itemsById);
-                applyItemsToSession();
-                persistSession();
-                renderCurrentTask();
-                updateCompactBar();
+                await refreshTaskData({ force: true });
             } catch (e) { console.error('refresh session failed', e); }
             finally { refreshBtn.disabled = false; refreshBtn.innerHTML = originalText; }
         }
@@ -3162,9 +3153,10 @@
             const projName = project ? project.name : 'Inbox';
             const dotColor = projectColor(project);
             let dueText = '', dueClass = '';
-            if (task.due) {
-                const dueDate = new Date(task.due.date.slice(0, 10) + 'T00:00:00'), today = new Date(); today.setHours(0,0,0,0);
-                const diff = Math.floor((dueDate - today) / 86400000);
+            const dueKey = taskDueDateKey(task);
+            if (dueKey) {
+                // Date-only strings parse at UTC midnight, avoiding 23/25-hour local days.
+                const diff = (Date.parse(dueKey) - Date.parse(localDateKey())) / 86400000;
                 if (diff < 0) { dueText = `${Math.abs(diff)} day${Math.abs(diff) > 1 ? 's' : ''} overdue`; dueClass = 'overdue'; }
                 else if (diff === 0) dueText = 'Due today';
                 else if (diff === 1) dueText = 'Due tomorrow';
@@ -4078,8 +4070,7 @@
                 if (firstConnection) { restoreSession(); armTimerForArrival(false, false); }
                 showFocusScreen(); renderCurrentTask(true); updateCompactBar();
                 if (tokenChanged) {
-                    loadProjects().then(() => renderCurrentTask(true));
-                    loadAllTasks();
+                    refreshTaskData({ force: true });
                 }
                 if (!firstConnection) settingsBtn.focus();
             } catch (e) { alert('Network error: Could not connect to Todoist. Check your internet connection.'); console.error(e); }
@@ -4329,13 +4320,7 @@
             _lastActivePull = Date.now();
             if (timerRunning) updateTimerDisplay();
             FocusSync.sync();
-            syncNow().then(() => {
-                allTasks = Object.values(itemsById);
-                applyItemsToSession();
-                trySessionRefill();
-                renderCurrentTask();
-                updateCompactBar();
-            });
+            refreshTaskData();
         });
         apiTokenInput.addEventListener('keypress', e => { if (e.key === 'Enter') connectBtn.click(); });
         document.addEventListener('keydown', e => {

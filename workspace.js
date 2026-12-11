@@ -254,12 +254,22 @@
   window.closeDialog = closeDialog;
   let pickerBusy = false;
   let pickerSignature = '';
+  const pickerPageSize = 50;
+  let pickerLimit = pickerPageSize;
+  let pickerFilter = '';
   function renderTaskPicker() {
     if (!dialogIsOpen() || !$('pickerSearch')) return;
     const input = $('pickerSearch');
     const query = input.value.trim().toLowerCase();
     const scope = $('pickerScope').value;
-    const sessionIds = new Set(tasks.map(t => String(t.id)));
+    const filter = JSON.stringify([scope, query]);
+    if (filter !== pickerFilter) {
+      pickerFilter = filter;
+      pickerLimit = pickerPageSize;
+      $('pickerResults').scrollTop = 0;
+    }
+    const positions = new Map(tasks.map((t, i) => [String(t.id), i]));
+    const sessionIds = positions;
     const candidates = new Map(tasks.map(task => [String(task.id), task]));
     for (const task of allTasks) candidates.set(String(task.id), task);
     const matches = Array.from(candidates.values()).filter(task => {
@@ -274,19 +284,35 @@
       }
       return [task.content, task.description, projects[task.project_id]?.name, ...(task.labels || [])]
         .some(value => String(value || '').toLowerCase().includes(query));
-    }).sort((a,b) => scope === 'session' ? taskIndex(a.id) - taskIndex(b.id) : Number(sessionIds.has(String(a.id))) - Number(sessionIds.has(String(b.id))) || todayViewOrder(a,b));
-    const signature = JSON.stringify([query, scope, _completing, matches.map(t => [t.id,t.content,t.project_id,t.due,sessionIds.has(String(t.id)),projects[t.project_id]?.name])]);
+    }).sort((a,b) => scope === 'session' ? positions.get(String(a.id)) - positions.get(String(b.id)) : Number(sessionIds.has(String(a.id))) - Number(sessionIds.has(String(b.id))) || todayViewOrder(a,b));
+    const visible = matches.slice(0, pickerLimit);
+    const more = matches.length > visible.length;
+    const signature = JSON.stringify([localDateKey(), scope, more, _completing, visible.map(t => [t.id,t.content,t.project_id,t.due,sessionIds.has(String(t.id)),projects[t.project_id]?.name])]);
     if (signature !== pickerSignature) {
       pickerSignature = signature;
       const list = $('pickerResults');
       const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.pickerTask : null;
       const scrollTop = list.scrollTop;
-      list.innerHTML = matches.length ? matches.map(task => {
+      list.innerHTML = matches.length ? visible.map(task => {
         const added = sessionIds.has(String(task.id));
         const due = taskDueDateKey(task);
         const dueText = due ? due < localDateKey() ? 'Overdue' : due === localDateKey() ? 'Today' : due : 'No due date';
         return `<button type="button" class="picker-task ${added ? 'added' : ''}" data-picker-task="${escHtml(task.id)}" data-${added ? 'remove' : 'add'}-task="${escHtml(task.id)}" ${_completing ? 'disabled' : ''} aria-label="${escHtml(`${added ? 'Remove from session' : 'Add to session'}: ${task.content}`)}" ${added ? 'title="Remove from this session; keep in Todoist"' : ''}><span class="picker-task-copy"><strong>${escHtml(task.content)}</strong><small>${escHtml(projects[task.project_id]?.name || 'Inbox')} · ${escHtml(dueText)}${added ? ' · In your session' : ''}</small></span><span class="picker-task-action">${icon(added ? 'close' : 'plus')}${added ? 'Remove' : 'Add'}</span></button>`;
       }).join('') : `<div class="tool-empty">${scope === 'session' && !query ? 'Your session is empty. Choose Today & overdue or All tasks to add tasks.' : 'No matching tasks. Try a different search or choose All tasks.'}</div>`;
+      if (more) {
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'text-button';
+        next.id = 'pickerMore';
+        next.textContent = 'Show more tasks';
+        next.onclick = () => {
+          const firstNew = visible.length;
+          pickerLimit += pickerPageSize;
+          renderTaskPicker();
+          list.querySelectorAll('[data-picker-task]')[firstNew]?.focus();
+        };
+        list.append(next);
+      }
       if (focusedId) (Array.from(list.querySelectorAll('[data-picker-task]')).find(b => b.dataset.pickerTask === focusedId && !b.disabled) || input).focus({preventScroll:true});
       list.scrollTop = scrollTop;
     }
@@ -298,12 +324,13 @@
   async function refreshPickerTasks(opts = { force: true }) {
     if (pickerBusy || _syncInFlight || !navigator.onLine) { renderTaskPicker(); return; }
     pickerBusy = true; renderTaskPicker();
-    try { await loadAllTasks(opts); }
+    try { await refreshTaskData(opts); }
     catch { taskSyncStatus.error = true; }
     finally { pickerBusy = false; renderTaskPicker(); }
   }
   function openTaskPicker() {
     pickerSignature = '';
+    pickerFilter = '';
     if (!allTasks.length) allTasks = Object.values(itemsById);
     // Keep the day-rollover pill from competing with the modal in the AX tree.
     const rollover = $('rolloverPrompt');
@@ -344,7 +371,7 @@
     };
     renderTaskPicker();
     $('pickerSearch').focus();
-    refreshPickerTasks();
+    if (taskSyncStatus.error || Date.now() - taskSyncStatus.lastSuccess >= 45000) refreshPickerTasks();
   }
   function restoreRolloverA11y() {
     const rollover = $('rolloverPrompt');
@@ -646,8 +673,8 @@
     $('workspaceDate').textContent = date.toLocaleDateString(undefined, { weekday:'long', month:'long', day:'numeric' });
     $('currentProject').textContent = tasks[currentIndex] ? projects[tasks[currentIndex].project_id]?.name || 'Inbox' : 'A fresh start';
     const signature = JSON.stringify([localDateKey(), tasks.map(t=>[t.id,t.content,t.project_id,t.due,t.duration,t.priority]), currentIndex, taskGoals, projects, workDurationMins, _completing]);
-    const minutes = tasks.reduce((sum,t)=>sum+core.estimate(t,taskGoals,workDurationMins),0);
     if (signature !== queueSignature) {
+      const minutes = tasks.reduce((sum,t)=>sum+core.estimate(t,taskGoals,workDurationMins),0);
       queueSignature = signature;
       const focused = queueControlState();
       const scrollTop = queue.scrollTop;
@@ -693,7 +720,7 @@
   let timerControlsSignature = '';
   const durationButtons = Array.from(document.querySelectorAll('[data-duration]'));
   window.updateWorkspaceTimer = function() {
-    const signature = [timerRunning,inOvertime,isOnBreak,timerSeconds < initialTimerSeconds,initialTimerSeconds].join(':');
+    const signature = [timerRunning,inOvertime,isOnBreak,_idlePaused,timerSeconds < initialTimerSeconds,initialTimerSeconds].join(':');
     if (signature === timerControlsSignature) return;
     timerControlsSignature = signature;
     const label = inOvertime ? 'Finish overtime' : isOnBreak ? (timerRunning ? 'Pause break' : timerSeconds < initialTimerSeconds ? 'Resume break' : 'Start break') : timerRunning ? 'Pause focus' : timerSeconds < initialTimerSeconds ? 'Resume focus' : 'Start focusing';

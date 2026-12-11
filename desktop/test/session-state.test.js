@@ -6,7 +6,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const html=fs.readFileSync(path.join(__dirname,'../../index.html'),'utf8');
-const functions=['moveSessionTask','addTaskToSession','removeTaskFromSession','renderCurrentTask','applyTaskDurationIfIdle','armTimerForArrival','taskWorkSeconds'];
+const functions=['taskDueDateKey','moveSessionTask','addTaskToSession','removeTaskFromSession','renderCurrentTask','applyTaskDurationIfIdle','armTimerForArrival','taskWorkSeconds'];
 const source=functions.map(name=>{
   const start=html.indexOf(`        function ${name}(`);
   assert.ok(start>=0,`${name} exists`);
