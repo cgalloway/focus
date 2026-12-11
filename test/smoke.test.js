@@ -81,6 +81,34 @@ const base = {
   await new Promise(r => server.listen(PORT, '127.0.0.1', r));
   const browser = await chromium.launch();
   try {
+    // Refresh cached titles on launch, skip empty deltas, and page broad searches.
+    {
+      const items = [{ ...TASK, content: 'Updated report' },
+        ...Array.from({ length: 105 }, (_, i) => ({ ...TASK, id: 'p' + i, content: 'Example ' + i }))];
+      const { ctx, page, state } = await boot(browser, { localStorage: base, items, state: { deltaOnlyWhenToken: true } });
+      assert.strictEqual(await page.textContent('#taskLink'), 'Updated report');
+      assert.strictEqual(await page.evaluate(async () => {
+        const link = document.getElementById('taskLink');
+        await refreshTaskData();
+        return link === document.getElementById('taskLink');
+      }), true);
+      const calls = state.syncBodies.length;
+      await page.click('#queueAdd');
+      await page.fill('#pickerSearch', 'Example');
+      const rows = page.locator('#pickerResults [data-picker-task]');
+      assert.strictEqual(await rows.count(), 50);
+      await page.click('#pickerMore');
+      await page.click('#pickerMore');
+      assert.strictEqual(await rows.count(), 105);
+      await page.fill('#pickerSearch', 'Example 104');
+      assert.strictEqual(await rows.count(), 1);
+      assert.strictEqual(state.syncBodies.length, calls);
+      await page.click('#pickerDone');
+      await page.evaluate(async () => { startTimer(true); timerSeconds -= 10; await pauseForIdle('sleep'); });
+      assert.strictEqual(await page.textContent('#sessionStatus'), 'Paused · idle');
+      await ctx.close();
+    }
+
     // A. Timer was running when the app died, 100s left → resumes RUNNING at ~1:40.
     {
       const { ctx, page, errors } = await boot(browser, { localStorage: {
