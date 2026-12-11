@@ -1,3 +1,9 @@
+## 3.0.27 — Faster task search and more consistent sessions
+
+- Search shows the first 50 matches immediately. Select Show more tasks to see the next 50.
+- Focus refreshes saved task titles on launch and skips unnecessary work when Todoist has no changes.
+- The main view now reflects idle pauses and uses the same local due dates as the task picker.
+
 ## 3.0.26 — Time left matches the Focus timer
 
 - The `~Xm` on the compact bar's session line now adds what is left on the current timer to the length each later task's timer will start at (Focus duration, then Todoist duration, then 10 minutes). It counts down live while you focus.
