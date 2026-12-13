@@ -1,3 +1,7 @@
+## 3.1.2 — Live Sync settings on Mac
+
+- Click anywhere on the Live Sync row to open the sign-in controls. The row no longer acts as a handle for dragging the Mac window.
+
 ## 3.1.1 — Focus-only tasks
 
 - Type a task directly into the session queue. Use the timer and finish it in Focus without creating or closing a Todoist task. Live Sync shares the title with your other signed-in devices.

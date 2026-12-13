@@ -33,12 +33,19 @@ module.exports = async function testLive(browser, boot, base, task) {
     };
     const result = await boot(browser,{localStorage:base,items,beforeLoad});
     const {page} = result;
-    await page.evaluate(() => {
-      document.querySelector('#liveEmail').value = 'test@example.com';
-      document.querySelector('#livePassword').value = 'test-only';
-      document.querySelector('#liveLogin').click();
-    });
+    await page.click('#settingsBtn');
+    const summary = page.locator('#liveSettings summary');
+    // Chromium alone does not consume Electron window drags. Check the
+    // computed app region too, so the test catches a missing exclusion.
+    assert.equal(await summary.evaluate(el => getComputedStyle(el).getPropertyValue('-webkit-app-region')), 'no-drag');
+    await summary.click();
+    await page.fill('#liveEmail','test@example.com');
+    await page.fill('#livePassword','test-only');
+    await page.click('#liveLogin');
     await page.waitForFunction(() => document.querySelector('#liveStatus').textContent === 'Live',null,{timeout:6000});
+    await summary.press('Space');
+    assert.equal(await page.locator('#liveSettings').evaluate(el => el.open),false);
+    await page.click('#cancelSettingsBtn');
     return result;
   }
   const a = await open(), b = await open();
