@@ -25,9 +25,19 @@ struct FocusWidget: Widget {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
-                Image(systemName: "leaf.fill").foregroundStyle(.mint)
+                Text(verbatim: context.state.title)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 70, alignment: .leading)
+                    .foregroundStyle(.white)
+                    .privacySensitive()
             } compactTrailing: {
-                Countdown(deadline: context.state.deadline).foregroundStyle(.mint).frame(width: 57)
+                Countdown(deadline: context.state.deadline)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.trailing)
+                    .foregroundStyle(.mint).frame(width: 51)
             } minimal: {
                 Image(systemName: "leaf.fill").foregroundStyle(.mint)
             }
