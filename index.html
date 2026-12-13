@@ -55,7 +55,7 @@
         .container { width: 100%; max-width: 520px; -webkit-app-region: drag; }
         .compact-mode .container { max-width: 100%; padding: 0; height: 100%; }
         /* Anything interactive opts out of the window-drag region so clicks/typing still work. */
-        button, input, select, textarea, a, label, [role="button"],
+        button, input, select, textarea, a, label, summary, [role="button"],
         .timer-display, .timer-ring-wrap, .toggle-row,
         .task-content, .compact-task, .compact-timer,
         .search-input, .search-result-item, .session-action-btn,
@@ -806,7 +806,7 @@
                 <!-- Bumped with every release, in lockstep with sw.js's
                      CACHE_VERSION, so this always names the build actually
                      running on this device. -->
-                <div class="app-version">Focus 3.1.1 · Your space for meaningful work</div>
+                <div class="app-version">Focus 3.1.2 · Your space for meaningful work</div>
                 <div class="app-update" id="appUpdate" hidden>
                     <span id="appUpdateStatus" role="status"></span>
                     <button type="button" class="session-action-btn" id="checkUpdateBtn">Check for updates</button>
