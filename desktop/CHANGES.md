@@ -1,3 +1,7 @@
+## 3.1.0 — Optional live sessions
+
+- Sign in to Live Sync in Settings on both devices to share the queue, current task and timer. Todoist remains the source of task details.
+
 ## 3.0.27 — Faster task search and more consistent sessions
 
 - Search shows the first 50 matches immediately. Select Show more tasks to see the next 50.

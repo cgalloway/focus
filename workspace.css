@@ -405,3 +405,9 @@ body:not(.compact-mode) .break-btn.skip-break {background:var(--card-bg);color:v
 @media(max-width:600px) {
  html.is-web .picker-search input,html.is-web .picker-search select,html.is-web .budget-label select,html.is-web .target-control select {font-size:16px;}
 }
+
+#liveSettings {margin:1rem 0;text-align:left;color:var(--text-secondary);font-size:14px}
+#liveSettings summary {cursor:pointer;padding:10px 0;color:var(--text-primary)}
+#liveSettings p {margin:4px 0 12px;font-size:13px}
+#liveSettings .session-action-btn {font-size:14px;padding:9px 14px}
+#liveSettings [hidden] {display:none}

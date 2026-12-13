@@ -784,6 +784,18 @@
                         <button type="button" class="session-action-btn" id="pushTestBtn">Send test</button>
                     </div>
                 </div>
+                <details id="liveSettings">
+                    <summary>Live Sync · <span id="liveStatus" role="status">Off</span></summary>
+                    <p>Share your queue and timer. Connect Todoist first, then use the same Focus login on both devices. The first device sets the shared session.</p>
+                    <div id="liveCredentials">
+                        <div class="input-group"><label for="liveEmail">Focus email</label>
+                            <input type="email" id="liveEmail" autocomplete="username" autocapitalize="off"></div>
+                        <div class="input-group"><label for="livePassword">Focus password</label>
+                            <input type="password" id="livePassword" autocomplete="current-password"></div>
+                        <button type="button" class="session-action-btn" id="liveLogin">Sign in to Live Sync</button>
+                    </div>
+                    <button type="button" class="session-action-btn" id="liveLogout" hidden>Disconnect this device</button>
+                </details>
                 <button class="connect-btn" id="connectBtn">Connect & Start Focusing</button>
                 <button class="cancel-btn hidden" id="cancelSettingsBtn">Back to focus</button>
                 <div class="help-text">
@@ -794,7 +806,7 @@
                 <!-- Bumped with every release, in lockstep with sw.js's
                      CACHE_VERSION, so this always names the build actually
                      running on this device. -->
-                <div class="app-version">Focus 3.0.26 · Your space for meaningful work</div>
+                <div class="app-version">Focus 3.1.0 · Your space for meaningful work</div>
                 <div class="app-update" id="appUpdate" hidden>
                     <span id="appUpdateStatus" role="status"></span>
                     <button type="button" class="session-action-btn" id="checkUpdateBtn">Check for updates</button>
@@ -1041,6 +1053,7 @@
             return tasks.map(t => t.id).join(',') + '|' + currentIndex + '|' + (sessionDay || '');
         }
         function persistSession() {
+            window.liveFocus?.changed();
             window.refreshWorkspace?.();
             try {
                 // NOTE: writes the *stored* sessionDay, not always-today — the 45s
@@ -1328,7 +1341,7 @@
         const LS_TIMER = 'focus_timer_v1';
         function persistTimerState() {
             try {
-                if (!timerRunning || !timerEndTime) { localStorage.removeItem(LS_TIMER); return; }
+                if (window.liveFocus?.following || !timerRunning || !timerEndTime) { localStorage.removeItem(LS_TIMER); return; }
                 const t = currentTask();
                 localStorage.setItem(LS_TIMER, JSON.stringify({
                     endTime: timerEndTime,
@@ -1479,7 +1492,7 @@
             let sessionChanged = false;
 
             const rs = blob.session;
-            if (rs && rs.by !== me && (rs.at || 0) > _sessionAt && Array.isArray(rs.taskIds)) {
+            if (!window.liveFocus?.active && rs && rs.by !== me && (rs.at || 0) > _sessionAt && Array.isArray(rs.taskIds)) {
                 // Rehydrate from the local item store. IDs we don't know about
                 // (not synced yet, or completed elsewhere) are dropped for now;
                 // _sessionRefill restores any that turn out to be real tasks.
@@ -2274,7 +2287,8 @@
             compactNext.disabled = tasks.length <= 1;
         }
 
-        function updateTimerDisplay() {
+        function updateTimerDisplay(sync = true) {
+            if (sync) window.liveFocus?.changed();
             window.updateWorkspaceTimer?.();
             if (inOvertime) setTimerText(timerDisplay, overtimeSeconds, '+');
             else setTimerText(timerDisplay, timerSeconds);
@@ -2318,8 +2332,9 @@
 
         // `quiet` is for resuming a checkpointed timer on relaunch: no start
         // tick, and no permission prompt (there is no user gesture to attach it to).
-        function startTimer(quiet = false) {
+        function startTimer(quiet = false, deadline = null) {
             if (timerSeconds <= 0) return;
+            window.liveFocus?.takeControl();
             // Lazily ask for notification permission the first time the user starts a timer.
             if (!quiet && typeof Notification !== 'undefined' && Notification.permission === 'default') {
                 Notification.requestPermission().catch(() => {});
@@ -2336,11 +2351,11 @@
             // Anchor to a wall-clock end time rather than counting ticks. If a
             // tick is delayed or dropped (background throttling, system sleep),
             // the next tick recomputes the true remaining time and stays accurate.
-            timerEndTime = Date.now() + timerSeconds * 1000;
+            timerEndTime = deadline ?? (Date.now() + timerSeconds * 1000);
             clearInterval(timerInterval);
             timerInterval = setInterval(() => {
                 timerSeconds = Math.max(0, Math.round((timerEndTime - Date.now()) / 1000));
-                updateTimerDisplay();
+                updateTimerDisplay(false);
                 if (timerSeconds <= 0) {
                     stopTimer();
                     if (!isOnBreak) {
@@ -2434,6 +2449,7 @@
             cancelScheduledPush();
         }
         async function pauseForIdle(reason = 'idle') {
+            if (window.liveFocus?.following) return;
             if ((!timerRunning && !inOvertime) || isOnBreak) return;
             let idleSeconds = 0;
             try {
@@ -2490,7 +2506,7 @@
             clearInterval(overtimeInterval);
             overtimeInterval = setInterval(() => {
                 overtimeSeconds = Math.max(0, Math.round((Date.now() - overtimeStart) / 1000));
-                updateTimerDisplay();
+                updateTimerDisplay(false);
             }, 1000);
             updateTimerDisplay();
         }
@@ -2499,7 +2515,7 @@
             clearInterval(overtimeInterval); overtimeInterval = null;
             // Overtime is real focus time — log it on top of the countdown that
             // was already banked when the timer hit zero.
-            if (overtimeSeconds > 0) bumpStat('focusSeconds', overtimeSeconds);
+            if (!window.liveFocus?.following && overtimeSeconds > 0) bumpStat('focusSeconds', overtimeSeconds);
             flushElapsed();
             inOvertime = false; overtimeSeconds = 0; overtimeStart = null; _overtimeTaskId = null;
         }
@@ -2758,7 +2774,10 @@
             }
             _syncFailures = 0; _syncBackoffUntil = 0; _authError = false;
 
-            if (data.user?.id) currentUserId = String(data.user.id);
+            if (data.user?.id) {
+                currentUserId = String(data.user.id);
+                if (window.liveFocus?.active) window.liveFocus.connect();
+            }
 
             // Projects ride the same call, incrementally. This replaced two extra
             // requests per launch (paginated REST plus a full projects sync) that
@@ -3171,7 +3190,7 @@
             taskArea.innerHTML = `<div class="task-block" id="taskBlock"><div class="task-block-row"><span class="task-project-dot" style="background:${dotColor}" title="${escHtml(projName)}"></span><a class="task-content" id="taskLink" href="https://app.todoist.com/app/task/${encodeURIComponent(String(task.id))}" title="${escHtml(projName)} — open in Todoist">${escHtml(task.content)}</a></div>${dueText ? `<div class="task-due ${dueClass}">${dueText}</div>` : ''}${durHtml}<div>${goalChipHtml(task)}</div></div>`;
             $('taskLink').addEventListener('click', (e) => { e.preventDefault(); openTaskInTodoist(task.v2_id, task.id); });
             // Keep time-on-task accruing against whatever task is now showing.
-            if ((timerRunning || inOvertime) && _elapsedTaskId !== String(task.id)) { flushElapsed(); beginElapsed(); persistTimerState(); }
+            if (!window.liveFocus?.following && (timerRunning || inOvertime) && _elapsedTaskId !== String(task.id)) { flushElapsed(); beginElapsed(); persistTimerState(); }
             updateCompactBar();
             if (!preserveTimer) applyTaskDurationIfIdle();
         }
@@ -3412,6 +3431,12 @@
             const wasRunning = startedFocused && timerRunning && !isOnBreak;
             const outcome = goalOutcome(task);
             _completing = true;
+            if (window.liveFocus?.active && !await window.liveFocus.claim(id)) {
+                _completing = false;
+                showToast('Syncing session. Check the task and try again.');
+                window.liveFocus.refresh();
+                return;
+            }
             _completionTask = task;
             if (startedFocused && !isOnBreak) {
                 exitOvertime();
@@ -3453,6 +3478,7 @@
                 _completing = false;
                 _completionTask = null;
                 refreshCompletionControls();
+                window.liveFocus?.changed();
                 showToast(FocusTodoistCompletion.messageForError(error), 'Not saved');
                 return;
             }
@@ -3500,6 +3526,7 @@
             } finally {
                 _completing = false;
                 refreshCompletionControls();
+                window.liveFocus?.changed();
             }
         }
 
@@ -4038,6 +4065,7 @@
                 apiToken = token; selectedFilter = filterSelect.value;
                 // A freshly validated token clears any auth failure / backoff state.
                 if (tokenChanged) {
+                    if (!firstConnection && window.liveFocus?.active) await window.liveFocus.disconnect();
                     _authError = false; _syncFailures = 0; _syncBackoffUntil = 0;
                     if (window.FocusSync && _syncReady) FocusSync.resetBackoff();
                     if (focusBridge) { await focusBridge.setToken(apiToken); } else { localStorage.setItem('todoist_api_token', apiToken); }
@@ -4361,6 +4389,9 @@
     </script>
     <script src="workspace.js"></script>
     <script src="compact.js"></script>
-    <script>init();</script>
+    <script src="supabase.min.js"></script>
+    <script src="focus-live.js"></script>
+    <script src="live-ui.js"></script>
+    <script>init().then(() => window.liveFocus?.connect());</script>
 </body>
 </html>

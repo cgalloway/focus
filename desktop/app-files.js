@@ -12,6 +12,7 @@ module.exports = [
   'compact.js',
   'compact.css',
   'focus-sync.js',
+  'supabase.min.js', 'focus-live.js', 'live-ui.js',
   'todoist-completion.js',
   'focus-push.js',
   'confetti.browser.min.js'

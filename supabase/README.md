@@ -1,0 +1,19 @@
+# Focus Live Sync for Mac and iPhone
+
+Live Sync is optional. Without sign-in, Focus keeps using the original Todoist sync. Supabase stores one current session per Focus login. Todoist still supplies task details, goals, preferences and accumulated statistics.
+
+## Set up a personal project
+
+1. In the Supabase **Focus** project, open **SQL Editor → New query**. Paste the complete [setup.sql](setup.sql) file and select **Run**. Success with no rows is expected. This creates the table, enables row-level security, sets explicit authenticated permissions and adds the table to Realtime. Automatic table grants can stay off.
+2. Open **Authentication → Users → Add user → Create new user**. Enter your own email and a unique Focus password. Select **Auto Confirm User** for your own verified address. Keep this password private. It is separate from the database password.
+3. For a personal project, disable public registration under **Authentication → Sign In / Providers → Allow new users to sign up**. Keep email/password login enabled. The client uses a public project key. Anyone who can register could otherwise consume project resources, though row-level security isolates their session.
+4. Once the 3.1.0 builds are published, update Focus on the Mac and reload the web app on the iPhone. Connect both to the same Todoist account. Start on the device with the queue you want to keep. In Focus **Settings → Live Sync**, sign in with the new Focus login. Wait for **Live** before signing in on the other device. An existing cloud session replaces the joining device's queue and timer.
+5. Keep both devices awake. Add a task on the phone, check the Mac queue, start a timer on the Mac and pause it on the phone. **Periodic sync** means the socket is unavailable and the app checks every 30 seconds while visible. **Sync now** also requests a refresh. **Disconnect this device** leaves the cloud row intact.
+
+## Behavior and limits
+
+- Use one active Focus window per device. Devices need accurate system clocks. The device starting a countdown handles elapsed-time recording, expiry and notifications. A sleeping iPhone can delay updates and alerts. The other display derives the time from the shared deadline. Work history and comments still use local accounting and may be incomplete when finishing on another device.
+- Changes made after the initial connection are saved locally for retry. A conflicting edit reloads the accepted server session and shows a notice. There is no per-task merge. Wait for a successful connection before editing after a cold launch. Closing a task needs an online claim and Todoist acknowledgment. The claim expires after 90 seconds if the device crashes. This reduces duplicate submissions but cannot guarantee exactly-once execution across two independent services.
+- This release contains no native watch client. A future client can authenticate as the same user and subscribe to Postgres changes filtered on user_id. Read the latest row on reconnect. Insert revision 1 only if absent. Update with a filter on both user_id and the previously read revision and increment revision by one. Reload on a conflict. Respect claimUntil before editing.
+- State version 1 contains a Todoist account ID, ordered task IDs, zero-based index, local day, parked task timers and timer settings. Deadlines, overtime start and claim expiry are Unix milliseconds. Durations are seconds. No task text, Todoist API token or database password belongs in the row. Supabase Auth manages the local login session. Disconnect before sharing a device.
+- The bundled browser client is the MIT-licensed UMD build from @supabase/supabase-js 2.89.0 (dist/umd/supabase.js). See [license](LICENSE-supabase-js). For another deployment, replace the project URL and publishable key in live-ui.js. Never bundle a secret key.

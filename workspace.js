@@ -657,6 +657,7 @@
     refreshWorkspace();
   };
   $('retrySync').onclick = async () => {
+    window.liveFocus?.refresh();
     if (_syncInFlight) return;
     $('retrySync').disabled = true;
     try { await Promise.all([refreshTaskData({ force: true, full: true }), _syncReady ? FocusSync.sync({ force: true }) : Promise.resolve()]); }
@@ -696,6 +697,7 @@
     const deviceError = typeof FocusSync !== 'undefined' && _syncReady && FocusSync.lastError;
     const syncedAt = taskSyncStatus.lastSuccess ? new Date(taskSyncStatus.lastSuccess).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) : '';
     $('connectionLabel').textContent = !navigator.onLine ? 'Offline · using saved tasks' : _syncInFlight ? 'Syncing tasks…' : taskSyncStatus.error ? 'Task sync failed · try again' : deviceError ? 'Device sync failed · try again' : syncedAt ? `Tasks synced at ${syncedAt}` : 'Tasks have not synced yet';
+    if (window.liveFocus?.active) $('connectionLabel').textContent += ' · ' + $('liveStatus').textContent;
     $('retrySync').disabled = _syncInFlight || !navigator.onLine;
     $('retrySync').textContent = taskSyncStatus.error || deviceError ? 'Retry sync' : 'Sync now';
     const stats = loadStats();

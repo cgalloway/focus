@@ -25,7 +25,7 @@ const TASK = { id: '9001', content: 'Write the report', project_id: 'P1', labels
 const PROJECTS = [{ id: 'P1', name: 'Work', color: 'blue' }];
 
 // `state` is mutable so a test can flip the mock mid-page (e.g. outage → recovery).
-async function boot(browser, { localStorage: ls, state = {}, items = [TASK] }) {
+async function boot(browser, { localStorage: ls, state = {}, items = [TASK], beforeLoad }) {
   state.syncStatus = state.syncStatus || 200;
   state.requests = [];
   state.syncBodies = [];
@@ -54,6 +54,7 @@ async function boot(browser, { localStorage: ls, state = {}, items = [TASK] }) {
     return r.fulfill({ json: {} });
   });
   await page.addInitScript(vals => { for (const [k, v] of Object.entries(vals)) localStorage.setItem(k, v); }, ls);
+  if (beforeLoad) await beforeLoad(page);
   await page.goto(`http://127.0.0.1:${PORT}/index.html`);
   await page.waitForTimeout(700);
   return { ctx, page, errors, state };
@@ -81,6 +82,7 @@ const base = {
   await new Promise(r => server.listen(PORT, '127.0.0.1', r));
   const browser = await chromium.launch();
   try {
+    await require("./live-browser")(browser, boot, base, TASK);
     // Refresh cached titles on launch, skip empty deltas, and page broad searches.
     {
       const items = [{ ...TASK, content: 'Updated report' },
@@ -576,7 +578,7 @@ const base = {
             || document.body.scrollHeight > window.innerHeight + 1
         };
       });
-      assert.match(settings.versionText, /Focus 3\.0\.26/);
+      assert.ok(settings.versionText.includes("Focus " + require("../desktop/package.json").version));
       assert.ok(
         settings.bodyOverflow === 'auto' || settings.bodyOverflow === 'scroll' || settings.versionVisible,
         'settings should unlock page scroll or already fit, got ' + JSON.stringify(settings)
