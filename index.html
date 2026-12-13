@@ -806,7 +806,7 @@
                 <!-- Bumped with every release, in lockstep with sw.js's
                      CACHE_VERSION, so this always names the build actually
                      running on this device. -->
-                <div class="app-version">Focus 3.1.0 · Your space for meaningful work</div>
+                <div class="app-version">Focus 3.1.1 · Your space for meaningful work</div>
                 <div class="app-update" id="appUpdate" hidden>
                     <span id="appUpdateStatus" role="status"></span>
                     <button type="button" class="session-action-btn" id="checkUpdateBtn">Check for updates</button>
@@ -1432,14 +1432,21 @@
         // Snapshot of everything worth sharing. Session carries task IDs only —
         // both devices already pull the real task bodies from Todoist, so
         // sending them again would bloat the blob and let text go stale.
+        function focusOnlyTask(id, content) {
+            return { id, content, focusOnly: true, labels: [], due: null, duration: null };
+        }
+
         function collectLocalState() {
+            // Only Live Sync carries the titles of Focus-only tasks. Older
+            // clients can only resolve Todoist IDs in the Todoist sync blob.
+            const todoistTasks = tasks.filter(t => !t.focusOnly);
             return {
                 stats: loadStats(),
                 elapsed: taskElapsed,
                 session: {
                     at: _sessionAt,
-                    taskIds: tasks.map(t => String(t.id)),
-                    currentIndex: currentIndex,
+                    taskIds: todoistTasks.map(t => String(t.id)),
+                    currentIndex: Math.max(0, todoistTasks.indexOf(tasks[currentIndex])),
                     day: sessionDay || localDateKey()
                 },
                 goals: { at: _goalsAt, data: taskGoals },
@@ -1462,7 +1469,8 @@
         function trySessionRefill() {
             if (!_sessionRefill) return;
             if (_sessionAt !== _sessionRefill.at) { _sessionRefill = null; return; } // superseded
-            const full = _sessionRefill.ids.map(id => itemsById[id]).filter(Boolean);
+            const local = new Map(tasks.filter(t => t.focusOnly).map(t => [t.id, t]));
+            const full = _sessionRefill.ids.map(id => local.get(id) || itemsById[id]).filter(Boolean);
             if (full.length <= tasks.length) return; // bodies not here yet — keep waiting
             const newIndex = Math.min(Math.max(0, _sessionRefill.idx), Math.max(0, full.length - 1));
             const prevId = tasks[currentIndex] ? String(tasks[currentIndex].id) : null;
@@ -1496,12 +1504,23 @@
                 // Rehydrate from the local item store. IDs we don't know about
                 // (not synced yet, or completed elsewhere) are dropped for now;
                 // _sessionRefill restores any that turn out to be real tasks.
-                const rebuilt = rs.taskIds.map(id => itemsById[String(id)]).filter(Boolean);
+                // Keep device-only rows in their slots when another device
+                // changes the Todoist part of a session without Live Sync.
+                const ids = rs.taskIds.map(String);
+                const selected = currentTask()?.focusOnly ? currentTask().id : ids[rs.currentIndex];
+                const local = new Map();
+                tasks.forEach((task, i) => {
+                    if (task.focusOnly) {
+                        local.set(task.id, task);
+                        ids.splice(i, 0, task.id);
+                    }
+                });
+                const rebuilt = ids.map(id => local.get(id) || itemsById[id]).filter(Boolean);
                 if (rebuilt.length || rs.taskIds.length === 0) {
                     // If the winning session moves focus to a different task,
                     // treat it like a local switch: park the departing task's
                     // countdown and arm the arriving one's own clock.
-                    const newIndex = Math.min(Math.max(0, rs.currentIndex | 0), Math.max(0, rebuilt.length - 1));
+                    const newIndex = Math.max(0, rebuilt.findIndex(t => String(t.id) === selected));
                     const prevId = tasks[currentIndex] ? String(tasks[currentIndex].id) : null;
                     const nextId = rebuilt[newIndex] ? String(rebuilt[newIndex].id) : null;
                     const focusChanged = prevId !== nextId;
@@ -1523,8 +1542,8 @@
                     // Any ids we didn't recognize are brand-new tasks the other
                     // device just added. Fetch bodies now and restore them,
                     // rather than leaving the session short until the 45s loop.
-                    _sessionRefill = rebuilt.length < rs.taskIds.length
-                        ? { at: rs.at, ids: rs.taskIds.map(String), idx: rs.currentIndex | 0 }
+                    _sessionRefill = rebuilt.length < ids.length
+                        ? { at: rs.at, ids, idx: Math.max(0, ids.indexOf(selected)) }
                         : null;
                     if (_sessionRefill && apiToken) {
                         syncNow().then(ok => {
@@ -2276,7 +2295,7 @@
 
             if (tasks.length > 0 && tasks[currentIndex]) {
                 if (compactTask.textContent !== tasks[currentIndex].content) compactTask.textContent = tasks[currentIndex].content;
-                compactTask.onclick = () => openTaskInTodoist(tasks[currentIndex].v2_id, tasks[currentIndex].id);
+                compactTask.onclick = tasks[currentIndex].focusOnly ? null : () => openTaskInTodoist(tasks[currentIndex].v2_id, tasks[currentIndex].id);
             } else {
                 if (compactTask.textContent !== 'No tasks') compactTask.textContent = 'No tasks';
                 compactTask.onclick = null;
@@ -2830,7 +2849,7 @@
                 if (revision > startedAtRevision) delete itemsById[id];
                 else _completedDuringSync.delete(id);
             }
-            if (_completionTask && !itemsById[String(_completionTask.id)]) {
+            if (_completionTask && !_completionTask.focusOnly && !itemsById[String(_completionTask.id)]) {
                 itemsById[String(_completionTask.id)] = _completionTask;
             }
             syncToken = data.sync_token || syncToken;
@@ -2868,6 +2887,7 @@
             const currentTaskId = tasks[currentIndex] ? String(tasks[currentIndex].id) : null;
             const refreshed = [];
             for (const t of tasks) {
+                if (t.focusOnly) { refreshed.push(t); continue; }
                 const u = itemsById[String(t.id)];
                 if (!u) continue; // completed/deleted elsewhere — drop
                 refreshed.push({
@@ -3187,8 +3207,8 @@
             // timer — a task goal overrides it, and then showing both is noise.
             const durHtml = (Number.isFinite(durMins) && durMins > 0 && useTaskDurations && !goalActive(task))
                 ? `<div class="task-due" title="Timer set from this task's Todoist estimate">~${durMins} min</div>` : '';
-            taskArea.innerHTML = `<div class="task-block" id="taskBlock"><div class="task-block-row"><span class="task-project-dot" style="background:${dotColor}" title="${escHtml(projName)}"></span><a class="task-content" id="taskLink" href="https://app.todoist.com/app/task/${encodeURIComponent(String(task.id))}" title="${escHtml(projName)} — open in Todoist">${escHtml(task.content)}</a></div>${dueText ? `<div class="task-due ${dueClass}">${dueText}</div>` : ''}${durHtml}<div>${goalChipHtml(task)}</div></div>`;
-            $('taskLink').addEventListener('click', (e) => { e.preventDefault(); openTaskInTodoist(task.v2_id, task.id); });
+            taskArea.innerHTML = `<div class="task-block" id="taskBlock"><div class="task-block-row"><span class="task-project-dot" style="background:${dotColor}" title="${escHtml(projName)}"></span>${task.focusOnly ? `<span class="task-content focus-only-title">${escHtml(task.content)}</span>` : `<a class="task-content" id="taskLink" href="https://app.todoist.com/app/task/${encodeURIComponent(String(task.id))}" title="${escHtml(projName)} — open in Todoist">${escHtml(task.content)}</a>`}</div>${dueText ? `<div class="task-due ${dueClass}">${dueText}</div>` : ''}${durHtml}<div>${goalChipHtml(task)}</div></div>`;
+            if (!task.focusOnly) $('taskLink').addEventListener('click', (e) => { e.preventDefault(); openTaskInTodoist(task.v2_id, task.id); });
             // Keep time-on-task accruing against whatever task is now showing.
             if (!window.liveFocus?.following && (timerRunning || inOvertime) && _elapsedTaskId !== String(task.id)) { flushElapsed(); beginElapsed(); persistTimerState(); }
             updateCompactBar();
@@ -3416,7 +3436,7 @@
             dropBtn.disabled = _completing || !tasks.length;
             completeBtn.setAttribute('aria-busy', String(_completing));
             const label = completeBtn.querySelector('span');
-            if (label) label.textContent = _completing ? 'Completing in Todoist…' : 'Complete task';
+            if (label) label.textContent = _completing ? 'Completing…' : 'Complete task';
             renderTaskList();
             window.refreshWorkspace?.();
             window.refreshCompactControls?.();
@@ -3452,7 +3472,7 @@
                 : { minutes: goalActive(task) ? goalFor(task).minutes : null, source: goalActive(task) ? 'focus' : null };
             const historyRecord = History ? History.buildCompletionRecord({
                 task,
-                projectName: projects[task.project_id]?.name || 'Inbox',
+                projectName: task.focusOnly ? 'Focus only' : projects[task.project_id]?.name || 'Inbox',
                 plannedMinutes: plan.minutes,
                 plannedSource: plan.source,
                 actualSeconds: actual.seconds,
@@ -3467,13 +3487,13 @@
                 : null;
             // Queue the Todoist comment before closing so a later failure can
             // retry against the same task id. Never block completion on it.
-            if (commentText) queueFocusComment(id, commentText, task.v2_id);
+            if (!task.focusOnly && commentText) queueFocusComment(id, commentText, task.v2_id);
             refreshCompletionControls();
-            showToast('Completing in Todoist…', 'Saving…');
+            if (!task.focusOnly) showToast('Completing in Todoist…', 'Saving…');
 
             let resolvedId;
             try {
-                resolvedId = await todoistCompletion.close(task, apiToken);
+                if (!task.focusOnly) resolvedId = await todoistCompletion.close(task, apiToken);
             } catch (error) {
                 _completing = false;
                 _completionTask = null;
@@ -3488,12 +3508,14 @@
             _completionTask = null;
             if (historyRecord) saveFocusHistoryRecord(historyRecord);
             try {
-            const revision = ++_completionRevision;
-            for (const key of new Set([id, String(resolvedId)])) {
-                _completedDuringSync.set(key, revision);
-                delete itemsById[key];
+            if (!task.focusOnly) {
+                const revision = ++_completionRevision;
+                for (const key of new Set([id, String(resolvedId)])) {
+                    _completedDuringSync.set(key, revision);
+                    delete itemsById[key];
+                }
+                allTasks = allTasks.filter(t => String(t.id) !== id && String(t.id) !== String(resolvedId));
             }
-            allTasks = allTasks.filter(t => String(t.id) !== id && String(t.id) !== String(resolvedId));
             const focusedId = currentTask() && String(currentTask().id);
             const removingFocused = focusedId === id;
             const wasLastTask = tasks.length === 1 && removingFocused;
@@ -3506,7 +3528,7 @@
             if (removeAt >= 0) tasks.splice(removeAt, 1);
             if (removingFocused) currentIndex = removeAt >= 0 && removeAt < tasks.length ? removeAt : 0;
             else if (focusedId) currentIndex = Math.max(0, tasks.findIndex(t => String(t.id) === focusedId));
-            persistItemStore();
+            if (!task.focusOnly) persistItemStore();
             persistSession();
             try {
                 clearTaskTracking(task.id);
@@ -3521,7 +3543,8 @@
                 if (breakComing && removingFocused) beginBreak();
             }
             refreshCompletionControls();
-            showToast(task.due?.is_recurring ? 'Completed in Todoist — next occurrence scheduled' : 'Completed in Todoist', task.due?.is_recurring ? 'Done · repeats' : 'Saved ✓');
+            if (task.focusOnly) showToast('Completed in Focus', 'Done ✓');
+            else showToast(task.due?.is_recurring ? 'Completed in Todoist — next occurrence scheduled' : 'Completed in Todoist', task.due?.is_recurring ? 'Done · repeats' : 'Saved ✓');
             if (wasLastTask) fireConfetti();
             } finally {
                 _completing = false;
@@ -3685,7 +3708,7 @@
         const REMOVE_BTN_HTML = '<button class="task-remove-btn" title="Remove from session"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>';
         // Completes the task in Todoist. Deliberately distinct from the × next to
         // it, which only drops the task from this session and leaves it open.
-        const DONE_BTN_HTML = '<button class="task-done-btn" title="Complete task (syncs to Todoist)"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg></button>';
+        const DONE_BTN_HTML = '<button class="task-done-btn" title="Complete task"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg></button>';
         let draggedIndex = null;
 
         // iPhone/iPad: HTML5 drag-and-drop rides the native long-press "lift"
@@ -3766,7 +3789,7 @@
             // Build all items in one pass, then single innerHTML write
             taskList.innerHTML = tasks.map((task, i) => {
                 const project = projects[task.project_id];
-                const projectName = project ? escHtml(project.name) : 'Inbox';
+                const projectName = task.focusOnly ? 'Focus only' : project ? escHtml(project.name) : 'Inbox';
                 const labelsHtml = (task.labels && task.labels.length)
                     ? `<span class="task-item-labels">${task.labels.map(l => `<span class="task-label-pill">${escHtml(l)}</span>`).join('')}</span>`
                     : '';
@@ -4382,7 +4405,7 @@
             else if (e.code === 'ArrowLeft' || e.code === 'KeyP') { e.preventDefault(); goToPrevTask(); }
             else if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); refreshBtn.click(); }
             else if (e.code === 'KeyM' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); toggleCompactMode(); }
-            else if (e.code === 'KeyO' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); if (tasks.length > 0) openTaskInTodoist(tasks[currentIndex].v2_id, tasks[currentIndex].id); }
+            else if (e.code === 'KeyO' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); if (tasks.length > 0 && !tasks[currentIndex].focusOnly) openTaskInTodoist(tasks[currentIndex].v2_id, tasks[currentIndex].id); }
             else if (e.code === 'KeyE' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); if (tasks.length > 0) editGoalForCurrent(); }
         });
         // Screen routing is handled inside init() after the token loads asynchronously.

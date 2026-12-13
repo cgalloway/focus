@@ -115,14 +115,15 @@
     document.body.classList.toggle('compact-empty', !task);
     status.textContent = isOnBreak ? 'Break' : inOvertime ? 'Overtime' : timerRunning ? 'Focusing' : _idlePaused ? 'Paused · idle' : timerSeconds < initialTimerSeconds ? 'Paused' : 'Ready';
     if (notice) { status.textContent=notice; status.title=noticeTitle; } else status.title=_idlePaused ? 'Paused after 5 minutes without input' : '';
-    if (_completing) { status.textContent='Saving…'; status.title='Completing in Todoist…'; }
+    if (_completing) { status.textContent='Saving…'; status.title='Completing…'; }
     compactPlayPause.title = isOnBreak ? timerRunning ? 'Pause break' : timerSeconds < initialTimerSeconds ? 'Resume break' : 'Start break' : inOvertime ? 'Finish overtime' : timerRunning ? 'Pause focus' : timerSeconds < initialTimerSeconds ? 'Resume focus' : 'Start focusing';
     compactPlayPause.setAttribute('aria-label',compactPlayPause.title);
     compactComplete.disabled = !task || _completing;
     compactSkip.disabled = !task || _completing;
-    compactComplete.title = task?.due?.is_recurring ? 'Complete this occurrence in Todoist' : 'Complete task in Todoist';
+    compactSkip.title = task?.focusOnly ? 'Remove from Focus' : 'Remove from this session (keeps task in Todoist)';
+    compactComplete.title = task?.focusOnly ? 'Complete in Focus' : task?.due?.is_recurring ? 'Complete this occurrence in Todoist' : 'Complete task in Todoist';
     compactComplete.setAttribute('aria-label',compactComplete.title);
-    compactTask.title = task ? `${task.content} — open in Todoist` : 'Add Todoist tasks';
+    compactTask.title = task?.focusOnly ? 'Focus only' : task ? `${task.content} — open in Todoist` : 'Add Todoist tasks';
     if (!task) { compactTask.textContent='Add Todoist tasks'; compactTask.onclick=openTasks; }
     renderSessionMeta();
     add.disabled = !task || isOnBreak || inOvertime || timerSeconds <= 0;

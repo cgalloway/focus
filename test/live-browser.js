@@ -27,7 +27,7 @@ module.exports = async function testLive(browser, boot, base, task) {
         assert.ok(!JSON.stringify(update).includes('test-token'));
         if (row && url.searchParams.get('revision') !== 'eq.'+row.revision) return route.fulfill({json:[]});
         row = update;
-        await route.fulfill({json:[{revision:row.revision}]});
+        await route.fulfill({json:{revision:row.revision}});
         listeners.forEach(send => send());
       });
     };
@@ -62,6 +62,13 @@ module.exports = async function testLive(browser, boot, base, task) {
   await wait(b.page, () => inOvertime);
   await b.page.evaluate(() => stopOvertime());
   await wait(a.page, () => !inOvertime);
+  await a.page.fill('#quickTitle','Take the trash out');
+  await a.page.click('#quickTask button');
+  await wait(b.page,()=>tasks.length === 3 && tasks[2].focusOnly);
+  assert.equal(await b.page.evaluate(()=>tasks[2].content),'Take the trash out');
+  await b.page.evaluate(()=>completeTaskAt(2));
+  await wait(a.page,()=>tasks.length === 2);
+  assert.deepEqual(row.state.focusTitles,{});
   assert.deepEqual([...a.errors,...b.errors],[]);
   await a.ctx.close();
   await b.ctx.close();

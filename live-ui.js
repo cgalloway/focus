@@ -17,6 +17,7 @@
     const running = timerRunning || inOvertime;
     return {
       v:1, account, ids:tasks.map(t => String(t.id)), index:currentIndex,
+      focusTitles:Object.fromEntries(tasks.filter(t => t.focusOnly).map(t => [t.id,t.content])),
       day:sessionDay || localDateKey(), parked:taskTimeLeft,
       timer:{
         owner:running ? owner || device() : null,
@@ -65,14 +66,19 @@
     let t = state.timer;
     if (state.v !== 1 || !Array.isArray(ids) || !Number.isInteger(index) ||
         index < 0 || index >= Math.max(ids.length,1) || !Number.isFinite(t?.initial)) return false;
-    if (ids.some(id => !itemsById[id])) {
+    const resolve = id => {
+      if (!String(id).startsWith('focus:')) return itemsById[id];
+      const title = state.focusTitles?.[id];
+      return typeof title === 'string' && title.trim() ? focusOnlyTask(id,title) : null;
+    };
+    if (ids.some(id => !resolve(id))) {
       if (!await syncNow({force:true})) return false;
       allTasks = Object.values(itemsById);
     }
     if (!valid() || currentUserId !== account) return false;
     // Only prune after a successful Todoist read. A deleted task must
     // neither block future sync nor transfer its timer to another task.
-    const next = ids.map(id => itemsById[id]).filter(Boolean);
+    const next = ids.map(resolve).filter(Boolean);
     const pruned = next.length !== ids.length;
     const selected = next.findIndex(task => String(task.id) === ids[index]);
     const nextIndex = selected < 0 ? Math.min(index, Math.max(0,next.length-1)) : selected;
