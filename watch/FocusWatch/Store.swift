@@ -36,6 +36,7 @@ enum Vault {
 
 @MainActor
 final class Store: ObservableObject {
+    static let missingToken = "Add Todoist in Settings"
     private let service = Service()
     private var login = Vault.load()
     private var verified: String?
@@ -124,7 +125,7 @@ final class Store: ObservableObject {
             guard let name = state.focusTitles?[id] else { throw FocusError.invalid }
             title = name
         } else {
-            guard let token = saved.todoist else { message = "Add Todoist in Settings"; return }
+            guard let token = saved.todoist else { message = Self.missingToken; return }
             if verified != state.account {
                 try await service.checkAccount(state.account,token:token)
                 verified = state.account

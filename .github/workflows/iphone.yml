@@ -11,6 +11,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Check deadlines
+        run: |
+          swiftc watch/FocusWatch/Session.swift iphone/App/Deadline.swift iphone/Tests/main.swift -o "$RUNNER_TEMP/deadlines"
+          "$RUNNER_TEMP/deadlines"
       - name: Generate project
         working-directory: iphone
         run: |

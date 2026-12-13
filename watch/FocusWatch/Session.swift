@@ -3,7 +3,7 @@ import Foundation
 enum FocusError: String, LocalizedError {
     case signIn = "Check your Live Sync email and password."
     case expired = "Sign in again in Settings."
-    case storage = "Unlock your watch and try again."
+    case storage = "Unlock your device and try again."
     case network = "Can't connect. Tap refresh."
     case changed = "Queue changed. Refresh before trying again."
     case invalid = "Update Focus and refresh."

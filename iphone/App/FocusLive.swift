@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct FocusLiveApp: App {
+    @UIApplicationDelegateAdaptor(ForegroundAlerts.self) var delegate
     var body: some Scene { WindowGroup { Companion() } }
 }
 
@@ -11,16 +12,19 @@ typealias LiveTimer = Activity<FocusAttributes>
 
 extension Store {
     func snapshot(now: Date) -> Snapshot? {
-        guard fresh, let state = row?.state, state.current != nil,
-              let ms = state.timer.end, state.timer.overtime == nil else { return nil }
-        let deadline = Date(timeIntervalSince1970: ms / 1000)
-        guard deadline > now else { return nil }
-        return Snapshot(title: state.timer.rest ? "Break" : String(title.prefix(120)), deadline: deadline)
+        guard let state = row?.state, let id = state.current,
+              let deadline = state.timer.deadline(after: now) else { return nil }
+        let generic = !hasToken && !id.hasPrefix("focus:") && message == Store.missingToken
+        guard fresh || generic else { return nil }
+        let name = generic ? "Todoist task" : String(title.prefix(120))
+        return Snapshot(title: state.timer.rest ? "Break" : name, deadline: deadline)
     }
 }
 
 @MainActor
 struct Companion: View {
+    @AppStorage("timerAlerts") private var wantsAlerts = false
+    @StateObject private var alerts = TimerAlerts()
     @StateObject private var store = Store()
     @Environment(\.scenePhase) private var phase
     @State private var email = ""
@@ -50,10 +54,27 @@ struct Companion: View {
                         Text("Your task title may be visible while locked. Open Focus Live after changing tasks or pausing elsewhere to refresh the display.")
                     }
                     Section {
+                        Toggle("Alert when time runs out", isOn: $wantsAlerts)
+                            .onChange(of: wantsAlerts) { _, enabled in
+                                if enabled { Task { await updateAlert() } }
+                                else { alerts.cancel() }
+                            }
+                        if let date = alerts.scheduled {
+                            Text("Alert scheduled for \(date, style: .time)").foregroundStyle(.secondary)
+                        }
+                        if !alerts.message.isEmpty { Text(alerts.message) }
+                    } footer: {
+                        Text("Uses the last timer synced here. Reopen this app after changes elsewhere to update or cancel the alert.")
+                    }
+                    Section {
                         Button("Refresh") { Task { await sync() } }
                         Button("Sign out", role: .destructive) {
                             store.disconnect()
-                            if !store.signedIn { Task { await hide() } }
+                            if !store.signedIn {
+                                wantsAlerts = false
+                                alerts.cancel()
+                                Task { await hide() }
+                            }
                         }
                     }
                 } else {
@@ -111,16 +132,26 @@ struct Companion: View {
         error = ""
     }
 
+    func updateAlert() async {
+        guard wantsAlerts, store.signedIn else { return }
+        if let current = store.snapshot(now: Date()) {
+            await alerts.schedule(current.deadline)
+        } else if store.message != FocusError.network.rawValue {
+            alerts.cancel()
+        }
+    }
+
     func sync() async {
         await store.refresh()
         guard !Task.isCancelled else { return }
+        guard !store.working, store.message != FocusError.network.rawValue else { return }
+        await updateAlert()
         showing = !LiveTimer.activities.isEmpty
         guard showing else { return }
         guard store.signedIn, let state = store.row?.state, state.current != nil else {
             await hide()
             return
         }
-        if !store.fresh && store.message == FocusError.network.rawValue { return }
         guard let current = store.snapshot(now: Date()) else { await hide(); return }
         for activity in LiveTimer.activities where activity.content.state != current {
             await activity.update(content(current))
