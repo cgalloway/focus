@@ -13,7 +13,7 @@ enum Vault {
         var q = query
         q[kSecReturnData as String] = true
         var output: CFTypeRef?
-        guard SecItemCopyMatching(q, &output) == errSecSuccess, let data = output as? Data else { return nil }
+        guard SecItemCopyMatching(q as CFDictionary, &output) == errSecSuccess, let data = output as? Data else { return nil }
         return try? JSONDecoder().decode(Login.self, from:data)
     }
     static func save(_ login: Login?) throws {
