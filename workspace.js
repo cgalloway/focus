@@ -30,7 +30,7 @@
   header.insertAdjacentHTML('afterend', `<section class="workspace-heading"><div><div class="eyebrow" id="workspaceDate"></div><h1>A little less noise.<br><em>A little more focus.</em></h1></div><button class="ws-button quiet" id="planOpen">${icon('spark')} Plan a focus block</button></section>`);
   const desk = document.createElement('div');
   desk.className = 'workspace-grid';
-  desk.innerHTML = `<section class="focus-card" aria-label="Current focus"><div class="card-top"><span class="eyebrow"><i class="live-dot"></i> YOUR FOCUS</span><span class="status-badge" id="sessionStatus">Ready when you are</span></div><div class="current-project" id="currentProject"></div><div id="taskMount"></div><div id="timerMount"></div><div id="actionMount"></div><div class="focus-footnote"><span><kbd>space</kbd> to start or pause</span></div></section><aside class="session-panel" aria-label="Session queue"><div class="panel-heading"><div><span class="eyebrow">ONE THING AT A TIME</span><h2>Your session <span id="queueCount">0</span></h2></div><button id="queueAdd" class="icon-button" aria-label="Add tasks to session" title="Add tasks">${icon('plus')}</button></div><div class="queue-summary"><span id="queueEstimate">A little room to breathe</span><span id="queueFinish"></span></div><p class="queue-help" id="queueHelp">Drag the handle or use the arrows to reorder. Removing a task leaves Todoist unchanged.</p><div id="sessionQueue" class="session-queue" aria-label="Tasks in session" aria-describedby="queueHelp"></div><div id="queueAnnouncement" class="sr-only" role="status" aria-live="polite"></div><details class="session-options"><summary>Session options</summary><div class="session-options-actions" id="sessionOptionsActions"></div></details></aside><article class="progress-card"><div class="panel-heading"><div><span class="eyebrow">SMALL STEPS ADD UP</span><h2>Today’s momentum</h2></div><label class="target-control">Daily goal <select id="dailyTarget" aria-label="Daily focus goal"><option value="30">30 min</option><option value="60">60 min</option><option value="90">90 min</option><option value="120">120 min</option><option value="180">180 min</option><option value="240">240 min</option></select></label></div><div class="momentum-content"><div class="momentum-numbers"><strong id="focusedMinutes">0<span> min</span></strong><span id="momentumSummary">A fresh start.</span><div class="daily-track" role="progressbar" aria-label="Daily focus goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="dailyFill"></div></div><small id="goalCaption">Completed focus time</small></div><div id="weekChart" class="week-chart" aria-label="Focus minutes over the last seven days"></div></div></article><footer class="workspace-footer"><span>${icon('leaf')} A calmer place to get things done.</span><span><span id="connectionLabel" role="status">Checking sync</span> <button id="retrySync" class="text-button">Sync now</button></span></footer>`;
+  desk.innerHTML = `<section class="focus-card" aria-label="Current focus"><div class="card-top"><span class="eyebrow"><i class="live-dot"></i> YOUR FOCUS</span><span class="status-badge" id="sessionStatus">Ready when you are</span></div><div class="current-project" id="currentProject"></div><div id="taskMount"></div><div id="timerMount"></div><div id="actionMount"></div><div class="focus-footnote"><span><kbd>space</kbd> to start or pause</span></div></section><aside class="session-panel" aria-label="Session queue"><div class="panel-heading"><div><span class="eyebrow">ONE THING AT A TIME</span><h2>Your session <span id="queueCount">0</span></h2></div><button id="queueAdd" class="icon-button" aria-label="Add tasks to session" title="Add tasks">${icon('plus')}</button></div><div class="queue-summary"><span id="queueEstimate">A little room to breathe</span><span id="queueFinish"></span><span id="queueStart"></span></div><p class="queue-help" id="queueHelp">Drag the handle or use the arrows to reorder. Removing a task leaves Todoist unchanged.</p><div id="sessionQueue" class="session-queue" aria-label="Tasks in session" aria-describedby="queueHelp"></div><div id="queueAnnouncement" class="sr-only" role="status" aria-live="polite"></div><details class="session-options"><summary>Session options</summary><div class="session-options-actions" id="sessionOptionsActions"></div></details></aside><article class="progress-card"><div class="panel-heading"><div><span class="eyebrow">SMALL STEPS ADD UP</span><h2>Today’s momentum</h2></div><label class="target-control">Daily goal <select id="dailyTarget" aria-label="Daily focus goal"><option value="30">30 min</option><option value="60">60 min</option><option value="90">90 min</option><option value="120">120 min</option><option value="180">180 min</option><option value="240">240 min</option></select></label></div><div class="momentum-content"><div class="momentum-numbers"><strong id="focusedMinutes">0<span> min</span></strong><span id="momentumSummary">A fresh start.</span><div class="daily-track" role="progressbar" aria-label="Daily focus goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="dailyFill"></div></div><small id="goalCaption">Completed focus time</small></div><div id="weekChart" class="week-chart" aria-label="Focus minutes over the last seven days"></div></div></article><footer class="workspace-footer"><span>${icon('leaf')} A calmer place to get things done.</span><span><span id="connectionLabel" role="status">Checking sync</span> <button id="retrySync" class="text-button">Sync now</button></span></footer>`;
   screen.appendChild(desk);
   // The queue spans both the focus and momentum cards in wide windows.
   screen.appendChild(desk.querySelector('.workspace-footer'));
@@ -683,6 +683,40 @@
     try { await Promise.all([refreshTaskData({ force: true, full: true }), _syncReady ? FocusSync.sync({ force: true }) : Promise.resolve()]); }
     finally { refreshWorkspace(); }
   };
+  let projectionKey = '';
+  const clock = new Intl.DateTimeFormat(undefined, { hour:'numeric', minute:'2-digit' });
+  const dayClock = new Intl.DateTimeFormat(undefined, { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+  function updateProjections(force = false) {
+    if (document.hidden || isCompact || !screen.classList.contains('active')) return;
+    const now = Date.now();
+    const deadline = timerRunning ? timerEndTime : null;
+    const key = [Math.floor(now/30000), deadline, timerRunning ? 0 : timerSeconds,
+      inOvertime, isOnBreak, pomodoroEnabled, pomodoroCount, currentIndex].join(':');
+    if (!force && projectionKey === key) return;
+    projectionKey = key;
+    const { ends, finish } = core.projectQueue({
+      tasks, index:currentIndex, goals:taskGoals, parked:taskTimeLeft, now, deadline,
+      seconds:timerSeconds, onBreak:isOnBreak, overtime:inOvertime, breaks:pomodoroEnabled,
+      completed:pomodoroCount, pending:_breakPendingTaskId, short:SHORT_BREAK, long:LONG_BREAK
+    });
+    const today = new Date(now).toDateString();
+    function format(ms) {
+      const date = new Date(ms);
+      return (date.toDateString() === today ? clock : dayClock).format(date);
+    }
+    queue.querySelectorAll('.queue-end').forEach((el, i) => {
+      const text = !ends[i] ? '' : i === currentIndex && inOvertime ? 'Overtime' : 'Ends ' + format(ends[i]);
+      if (el.textContent !== text) el.textContent = text;
+    });
+    const summary = finish ? 'Finish by ' + format(finish) : '';
+    if ($('queueFinish').textContent !== summary) $('queueFinish').textContent = summary;
+    const hint = !finish || timerRunning ? '' : inOvertime ? 'If you finish this task now'
+      : (isOnBreak || timerSeconds < initialTimerSeconds ? 'If you resume at ' : 'If you start at ') + clock.format(now);
+    if ($('queueStart').textContent !== hint) $('queueStart').textContent = hint;
+  }
+  // Paused and ready timers have no ticking display to update their estimates.
+  setInterval(() => updateProjections(), 15000);
+
   let frame = null;
   let queueSignature = '';
   let statsSignature = '';
@@ -707,7 +741,7 @@
         const due = taskDueDateKey(task);
         const dueLabel = due && due < localDateKey() ? 'Overdue' : due === localDateKey() ? 'Today' : due || 'No due date';
         const id = escHtml(task.id), title = escHtml(task.content), disabled = _completing ? 'disabled' : '';
-        return `<div class="queue-row ${i===currentIndex?'current':''}" data-queue-id="${id}"><button class="queue-grip" data-drag-task="${id}" draggable="${!_completing}" ${disabled} title="Drag to reorder, or use ↑ and ↓" aria-label="Reorder ${title}; use up and down arrow keys">${icon('grip')}</button><button class="queue-select" data-task-id="${id}" ${disabled} ${i===currentIndex?'aria-current="step"':''}><span class="queue-number">${i===currentIndex?icon('focus'):String(i+1).padStart(2,'0')}</span><span class="queue-copy"><strong>${title}</strong><small>${escHtml(task.focusOnly ? 'Focus only' : projects[task.project_id]?.name || 'Inbox')}<span class="${dueLabel==='Overdue'?'overdue':''}"> · ${escHtml(dueLabel)}</span></small></span></button><div class="queue-actions"><button class="queue-duration" data-edit-duration="${id}" ${disabled} title="Set task duration" aria-label="Set duration for ${title}">${icon('clock')}${core.estimate(task,taskGoals,workDurationMins)}m</button><button class="queue-tool" data-move-task="${id}" data-direction="up" ${_completing || i===0 ? 'disabled' : ''} title="Move up" aria-label="Move ${title} up">${icon('up')}</button><button class="queue-tool" data-move-task="${id}" data-direction="down" ${_completing || i===tasks.length-1 ? 'disabled' : ''} title="Move down" aria-label="Move ${title} down">${icon('down')}</button><button class="queue-tool queue-remove" data-remove-task="${id}" ${disabled} title="Remove from session" aria-label="Remove ${title} from session">${icon('close')}</button></div></div>`;
+        return `<div class="queue-row ${i===currentIndex?'current':''}" data-queue-id="${id}"><button class="queue-grip" data-drag-task="${id}" draggable="${!_completing}" ${disabled} title="Drag to reorder, or use ↑ and ↓" aria-label="Reorder ${title}; use up and down arrow keys">${icon('grip')}</button><button class="queue-select" data-task-id="${id}" ${disabled} ${i===currentIndex?'aria-current="step"':''}><span class="queue-number">${i===currentIndex?icon('focus'):String(i+1).padStart(2,'0')}</span><span class="queue-copy"><strong>${title}</strong><small>${escHtml(task.focusOnly ? 'Focus only' : projects[task.project_id]?.name || 'Inbox')}<span class="${dueLabel==='Overdue'?'overdue':''}"> · ${escHtml(dueLabel)}</span></small></span></button><div class="queue-actions"><button class="queue-duration" data-edit-duration="${id}" ${disabled} title="Set task duration" aria-label="Set duration for ${title}">${icon('clock')}${core.estimate(task,taskGoals,workDurationMins)}m</button><span class="queue-end"></span><div class="queue-tools"><button class="queue-tool" data-move-task="${id}" data-direction="up" ${_completing || i===0 ? 'disabled' : ''} title="Move up" aria-label="Move ${title} up">${icon('up')}</button><button class="queue-tool" data-move-task="${id}" data-direction="down" ${_completing || i===tasks.length-1 ? 'disabled' : ''} title="Move down" aria-label="Move ${title} down">${icon('down')}</button><button class="queue-tool queue-remove" data-remove-task="${id}" ${disabled} title="Remove from session" aria-label="Remove ${title} from session">${icon('close')}</button></div></div></div>`;
       }).join('') : `<div class="queue-empty">${icon('leaf')}<h3>Start with one thing.</h3><p>Type a task above or choose one from Todoist.</p></div>`;
       if (focused) {
         const control = Array.from(queue.querySelectorAll(`[${focused.attribute}]`)).find(el => el.getAttribute(focused.attribute) === focused.id && (!focused.direction || el.dataset.direction === focused.direction) && !el.disabled);
@@ -715,7 +749,7 @@
       }
       queue.scrollTop = scrollTop;
     }
-    $('queueFinish').textContent = '';
+    updateProjections(true);
     const deviceError = typeof FocusSync !== 'undefined' && _syncReady && FocusSync.lastError;
     const syncedAt = taskSyncStatus.lastSuccess ? new Date(taskSyncStatus.lastSuccess).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) : '';
     $('connectionLabel').textContent = !navigator.onLine ? 'Offline · using saved tasks' : _syncInFlight ? 'Syncing tasks…' : taskSyncStatus.error ? 'Task sync failed · try again' : deviceError ? 'Device sync failed · try again' : syncedAt ? `Tasks synced at ${syncedAt}` : 'Tasks have not synced yet';
@@ -744,6 +778,7 @@
   let timerControlsSignature = '';
   const durationButtons = Array.from(document.querySelectorAll('[data-duration]'));
   window.updateWorkspaceTimer = function() {
+    updateProjections();
     const signature = [timerRunning,inOvertime,isOnBreak,_idlePaused,timerSeconds < initialTimerSeconds,initialTimerSeconds].join(':');
     if (signature === timerControlsSignature) return;
     timerControlsSignature = signature;

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {
   plan,
   estimate,
+  projectQueue,
   todoistMinutes,
   sessionProgress,
   pickTaskByQuery,
@@ -172,4 +173,25 @@ test('classifyAddCandidates reports already present, not found, and completed', 
     classifyAddCandidates(['open'], { findTask, sessionIds: ['open'] }).skipped,
     [{ id: 'open', reason: 'already present' }]
   );
+});
+
+test('queue projections use remaining seconds, a shared deadline and saved task time in wrap order', () => {
+  const now = Date.UTC(2026,11,13,23,42);
+  const input = {tasks:[{id:'a'},{id:'b'},{id:'c'}], index:1, now, seconds:898,
+    goals:{a:{minutes:15}}, parked:{c:{left:120,initial:660,base:600},a:{left:20,initial:600}}};
+  const at = seconds => now + seconds * 1000;
+  assert.deepEqual(projectQueue(input), {ends:[at(1918),at(898),at(1018)], finish:at(1918)});
+  const running = {...input, deadline:at(898), now:at(120)};
+  assert.deepEqual(projectQueue(running), projectQueue(input));
+  assert.equal(projectQueue({...input,now:at(120)}).finish, at(2038));
+  assert.deepEqual(projectQueue({...input,tasks:[]}), {ends:[],finish:null});
+});
+
+test('projections count scheduled breaks between tasks and an active break only once', () => {
+  const base = {tasks:[{id:'a'},{id:'b'},{id:'c'}],index:0,now:0,seconds:60,
+    goals:{},parked:{},breaks:true,completed:3,short:300,long:900};
+  const times = input => projectQueue(input).ends.map(t=>t/1000);
+  assert.deepEqual(times(base),[60,1560,2460]);
+  assert.deepEqual(times({...base,onBreak:true}),[660,2160,3060]);
+  assert.deepEqual(times({...base,overtime:true,completed:4,pending:'a'}),[0,1500,2400]);
 });

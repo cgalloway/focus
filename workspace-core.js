@@ -9,6 +9,33 @@
     return Number.isFinite(value) && value > 0 ? Math.min(999, Math.ceil(value)) : fallback;
   }
 
+  // Completion selects the row below, wrapping to the first row at the end.
+  // Use the shared absolute deadline while running, even after the tab sleeps.
+  function projectQueue({ tasks, index, goals, parked, now, deadline, seconds,
+                          onBreak, overtime, breaks, completed, pending, short, long }) {
+    const ends = [];
+    if (!tasks[index]) return { ends, finish: null };
+    let cursor = overtime ? now : Math.max(now, deadline ?? now + seconds * 1000);
+    for (let offset = 0; offset < tasks.length; offset++) {
+      const i = (index + offset) % tasks.length;
+      const task = tasks[i];
+      if (offset || onBreak) {
+        const base = estimate(task, goals) * 60;
+        const saved = parked[String(task.id)];
+        const resume = offset && Number.isFinite(saved?.left) && saved.left > 0 &&
+          (saved.base ?? saved.initial) === base;
+        cursor += (resume ? Math.round(saved.left) : base) * 1000;
+      }
+      ends[i] = cursor;
+      if (breaks && offset + 1 < tasks.length) {
+        // A pending break has already been counted at zero.
+        if (String(task.id) !== pending) completed++;
+        cursor += (completed % 4 === 0 ? long : short) * 1000;
+      }
+    }
+    return { ends, finish: cursor };
+  }
+
   // Todoist duration only — Focus goals and the ten-minute fallback stay out.
   function todoistMinutes(task) {
     const amount = Number(task?.duration?.amount);
@@ -219,6 +246,7 @@
 
   const api = {
     estimate,
+    projectQueue,
     todoistMinutes,
     sessionProgress,
     pickTaskByQuery,
