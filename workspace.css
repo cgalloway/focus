@@ -273,9 +273,10 @@ h2>span {font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:11px;
 .queue-grip:active {cursor:grabbing;}
 .queue-grip:hover {background:var(--card-bg);color:var(--accent);}
 .queue-grip svg {width:16px;height:20px;pointer-events:none;}
-.queue-actions {grid-column:2;display:flex;align-items:center;gap:4px;padding:0 4px 0 34px;}
+.queue-tools {display:flex;gap:4px;margin-left:auto;}
+.queue-actions {grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:0 4px 0 34px;}
 .queue-duration,.queue-tool {display:inline-flex;align-items:center;justify-content:center;min-height:34px;border:1px solid var(--border);border-radius:7px;background:var(--card-bg);color:var(--text-secondary);cursor:pointer;}
-.queue-duration {margin-right:auto;padding:5px 9px;gap:5px;}
+.queue-duration {padding:5px 9px;gap:5px;}
 .queue-duration svg {width:14px;height:14px;flex-shrink:0;pointer-events:none;}
 .queue-tool {width:34px;flex-shrink:0;padding:0;}
 .queue-tool svg {width:16px;height:16px;pointer-events:none;}
@@ -419,3 +420,17 @@ body:not(.compact-mode) .break-btn.skip-break {background:var(--card-bg);color:v
 .quick-task .ws-button {min-height:40px;padding:8px 15px}
 .focus-only-title,.focus-only-title:hover {cursor:default;color:inherit}
 html.is-web .quick-task input {font-size:16px}
+
+.queue-summary {flex-wrap:wrap;gap:3px 10px;}
+#queueStart {width:100%;}
+#queueStart:empty {display:none;}
+#queueFinish,.queue-end {color:var(--accent);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;}
+.queue-end {margin:0 auto 0 4px;line-height:1.35;min-width:0;overflow-wrap:anywhere;}
+.queue-row {container-type:inline-size;}
+@container (max-width: 335px) {
+  .queue-actions {padding-left:0;}
+  .queue-end {font-size:11px;margin-left:0;}
+}
+@container (max-width: 290px) {
+  .queue-end {flex:1 0 95px;}
+}

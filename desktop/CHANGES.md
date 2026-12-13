@@ -1,3 +1,7 @@
+## 3.1.3 — Session finish times
+
+- See when each task and the full session should finish. Estimates follow your current timer, saved time, queue order and Pomodoro breaks.
+
 ## 3.1.2 — Live Sync settings on Mac
 
 - Click anywhere on the Live Sync row to open the sign-in controls. The row no longer acts as a handle for dragging the Mac window.

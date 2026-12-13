@@ -88,6 +88,35 @@ const base = {
   const browser = await chromium.launch();
   try {
     await require("./live-browser")(browser, boot, base, TASK);
+    // The same session should fit a phone and desktop, with cumulative local times.
+    {
+      const items = [{...TASK, duration:{amount:15, unit:'minute'}}, {...TASK,id:'9002',content:'Get dressed'}];
+      const {ctx,page} = await boot(browser, {items, localStorage:{...base,
+        focus_session: JSON.stringify({...JSON.parse(base.focus_session), tasks:items})}});
+      await page.evaluate(() => {
+        const anchor = new Date().setHours(11,42,0,0);
+        Date.now = () => anchor;
+        refreshWorkspace();
+      });
+      await page.waitForFunction(() => document.querySelector('#queueFinish').textContent.includes('12:07'));
+      const ends = () => page.locator('.queue-end').allTextContents();
+      assert.match((await ends())[0], /11:57/);
+      assert.match((await ends())[1], /12:07/);
+      for (const width of [390,320,1280]) {
+        await page.setViewportSize({width,height:850});
+        assert.ok(await page.locator('.queue-actions').evaluateAll(rows =>
+          rows.length === 2 && rows.every(row => row.scrollWidth <= row.clientWidth &&
+          row.querySelector('.queue-end').getBoundingClientRect().left >= row.querySelector('.queue-duration').getBoundingClientRect().right)));
+      }
+      await page.evaluate(() => selectTaskDuration(5));
+      await page.waitForFunction(() => document.querySelector('#queueFinish').textContent.includes('11:57'));
+      await page.click('[data-move-task="9001"][data-direction="down"]');
+      await page.waitForFunction(() => document.querySelector('.queue-row').dataset.queueId === '9002');
+      assert.match((await ends())[0], /11:57/);
+      assert.match((await ends())[1], /11:47/);
+      await ctx.close();
+    }
+
     // Focus-only rows survive a full Todoist refresh and browser restart.
     {
       const {ctx,page,state,errors} = await boot(browser,{localStorage:base});
