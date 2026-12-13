@@ -1,0 +1,28 @@
+name: Focus iPhone
+on:
+  pull_request:
+    paths: ['iphone/**', 'watch/FocusWatch/*.swift', '.github/workflows/iphone.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate project
+        working-directory: iphone
+        run: |
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          xcodegen generate
+      - name: Build iPhone app and Live Activity
+        working-directory: iphone
+        run: |
+          xcodebuild -project FocusLive.xcodeproj -scheme FocusLive -destination 'generic/platform=iOS' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FocusLive-source
+          path: |
+            iphone/
+            watch/FocusWatch/*.swift
