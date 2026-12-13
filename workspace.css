@@ -405,3 +405,16 @@ body:not(.compact-mode) .break-btn.skip-break {background:var(--card-bg);color:v
 @media(max-width:600px) {
  html.is-web .picker-search input,html.is-web .picker-search select,html.is-web .budget-label select,html.is-web .target-control select {font-size:16px;}
 }
+
+#liveSettings {margin:1rem 0;text-align:left;color:var(--text-secondary);font-size:14px}
+#liveSettings summary {cursor:pointer;padding:10px 0;color:var(--text-primary)}
+#liveSettings p {margin:4px 0 12px;font-size:13px}
+#liveSettings .session-action-btn {font-size:14px;padding:9px 14px}
+#liveSettings [hidden] {display:none}
+
+.quick-task {display:flex;align-items:stretch;gap:8px;flex-shrink:0;margin-top:12px}
+.quick-task input {flex:1;min-width:0;padding:9px 12px;background:var(--card-bg);color:var(--text);border:1px solid var(--border);border-radius:9px;font:inherit;font-size:14px}
+.quick-task input:focus {outline:2px solid var(--accent);outline-offset:1px}
+.quick-task .ws-button {min-height:40px;padding:8px 15px}
+.focus-only-title,.focus-only-title:hover {cursor:default;color:inherit}
+html.is-web .quick-task input {font-size:16px}

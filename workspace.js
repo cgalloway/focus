@@ -30,7 +30,7 @@
   header.insertAdjacentHTML('afterend', `<section class="workspace-heading"><div><div class="eyebrow" id="workspaceDate"></div><h1>A little less noise.<br><em>A little more focus.</em></h1></div><button class="ws-button quiet" id="planOpen">${icon('spark')} Plan a focus block</button></section>`);
   const desk = document.createElement('div');
   desk.className = 'workspace-grid';
-  desk.innerHTML = `<section class="focus-card" aria-label="Current focus"><div class="card-top"><span class="eyebrow"><i class="live-dot"></i> YOUR FOCUS</span><span class="status-badge" id="sessionStatus">Ready when you are</span></div><div class="current-project" id="currentProject"></div><div id="taskMount"></div><div id="timerMount"></div><div id="actionMount"></div><div class="focus-footnote"><span><kbd>space</kbd> to start or pause</span></div></section><aside class="session-panel" aria-label="Session queue"><div class="panel-heading"><div><span class="eyebrow">ONE THING AT A TIME</span><h2>Your session <span id="queueCount">0</span></h2></div><button id="queueAdd" class="icon-button" aria-label="Add tasks to session" title="Add tasks">${icon('plus')}</button></div><div class="queue-summary"><span id="queueEstimate">A little room to breathe</span><span id="queueFinish"></span></div><p class="queue-help" id="queueHelp">Drag the handle or use the arrows to reorder. Remove keeps tasks in Todoist.</p><div id="sessionQueue" class="session-queue" aria-label="Tasks in session" aria-describedby="queueHelp"></div><div id="queueAnnouncement" class="sr-only" role="status" aria-live="polite"></div><details class="session-options"><summary>Session options</summary><div class="session-options-actions" id="sessionOptionsActions"></div></details></aside><article class="progress-card"><div class="panel-heading"><div><span class="eyebrow">SMALL STEPS ADD UP</span><h2>Today’s momentum</h2></div><label class="target-control">Daily goal <select id="dailyTarget" aria-label="Daily focus goal"><option value="30">30 min</option><option value="60">60 min</option><option value="90">90 min</option><option value="120">120 min</option><option value="180">180 min</option><option value="240">240 min</option></select></label></div><div class="momentum-content"><div class="momentum-numbers"><strong id="focusedMinutes">0<span> min</span></strong><span id="momentumSummary">A fresh start.</span><div class="daily-track" role="progressbar" aria-label="Daily focus goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="dailyFill"></div></div><small id="goalCaption">Completed focus time</small></div><div id="weekChart" class="week-chart" aria-label="Focus minutes over the last seven days"></div></div></article><footer class="workspace-footer"><span>${icon('leaf')} A calmer place to get things done.</span><span><span id="connectionLabel" role="status">Checking sync</span> <button id="retrySync" class="text-button">Sync now</button></span></footer>`;
+  desk.innerHTML = `<section class="focus-card" aria-label="Current focus"><div class="card-top"><span class="eyebrow"><i class="live-dot"></i> YOUR FOCUS</span><span class="status-badge" id="sessionStatus">Ready when you are</span></div><div class="current-project" id="currentProject"></div><div id="taskMount"></div><div id="timerMount"></div><div id="actionMount"></div><div class="focus-footnote"><span><kbd>space</kbd> to start or pause</span></div></section><aside class="session-panel" aria-label="Session queue"><div class="panel-heading"><div><span class="eyebrow">ONE THING AT A TIME</span><h2>Your session <span id="queueCount">0</span></h2></div><button id="queueAdd" class="icon-button" aria-label="Add tasks to session" title="Add tasks">${icon('plus')}</button></div><div class="queue-summary"><span id="queueEstimate">A little room to breathe</span><span id="queueFinish"></span></div><p class="queue-help" id="queueHelp">Drag the handle or use the arrows to reorder. Removing a task leaves Todoist unchanged.</p><div id="sessionQueue" class="session-queue" aria-label="Tasks in session" aria-describedby="queueHelp"></div><div id="queueAnnouncement" class="sr-only" role="status" aria-live="polite"></div><details class="session-options"><summary>Session options</summary><div class="session-options-actions" id="sessionOptionsActions"></div></details></aside><article class="progress-card"><div class="panel-heading"><div><span class="eyebrow">SMALL STEPS ADD UP</span><h2>Today’s momentum</h2></div><label class="target-control">Daily goal <select id="dailyTarget" aria-label="Daily focus goal"><option value="30">30 min</option><option value="60">60 min</option><option value="90">90 min</option><option value="120">120 min</option><option value="180">180 min</option><option value="240">240 min</option></select></label></div><div class="momentum-content"><div class="momentum-numbers"><strong id="focusedMinutes">0<span> min</span></strong><span id="momentumSummary">A fresh start.</span><div class="daily-track" role="progressbar" aria-label="Daily focus goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="dailyFill"></div></div><small id="goalCaption">Completed focus time</small></div><div id="weekChart" class="week-chart" aria-label="Focus minutes over the last seven days"></div></div></article><footer class="workspace-footer"><span>${icon('leaf')} A calmer place to get things done.</span><span><span id="connectionLabel" role="status">Checking sync</span> <button id="retrySync" class="text-button">Sync now</button></span></footer>`;
   screen.appendChild(desk);
   // The queue spans both the focus and momentum cards in wide windows.
   screen.appendChild(desk.querySelector('.workspace-footer'));
@@ -72,6 +72,26 @@
   queueAdd.title = 'Add Todoist tasks (A)';
   queueAdd.addEventListener('click', () => openTaskPicker());
   window.openFocusTaskPicker = openTaskPicker;
+  queueAdd.closest('.panel-heading').insertAdjacentHTML('afterend', `
+    <form id="quickTask" class="quick-task">
+      <input id="quickTitle" maxlength="240" autocomplete="off" enterkeyhint="done"
+        aria-label="Focus-only task title" placeholder="Add a Focus-only task…" required>
+      <button type="submit" class="ws-button quiet" aria-label="Add to Focus only">Add</button>
+    </form>`);
+  const quickTitle = $('quickTitle');
+  $('quickTask').onsubmit = event => {
+    event.preventDefault();
+    const title = quickTitle.value.trim();
+    if (!title || _completing) return;
+    const task = focusOnlyTask('focus:' + crypto.randomUUID(), title);
+    addTaskToSession(task, false);
+    quickTitle.value = '';
+    $('queueAnnouncement').textContent = `Added “${title}” to Focus only.`;
+    showToast('Added to Focus only');
+  };
+  function removalMessage(task) {
+    return `Removed “${task.content}” from your session.` + (task.focusOnly ? '' : ' It is still in Todoist.');
+  }
   $('taskArea').addEventListener('click', e => {
     if (e.target.closest('#emptyAddBtn')) { e.stopImmediatePropagation(); openTaskPicker(); }
   }, true);
@@ -112,7 +132,7 @@
       const task = tasks[index];
       removeTaskFromSession(index);
       focusQueueControl(tasks[Math.min(index,tasks.length - 1)]?.id, 'data-remove-task');
-      $('queueAnnouncement').textContent = `Removed “${task.content}” from your session. It is still in Todoist.`;
+      $('queueAnnouncement').textContent = removalMessage(task);
       return;
     }
     const duration = e.target.closest('[data-edit-duration]');
@@ -297,7 +317,7 @@
         const added = sessionIds.has(String(task.id));
         const due = taskDueDateKey(task);
         const dueText = due ? due < localDateKey() ? 'Overdue' : due === localDateKey() ? 'Today' : due : 'No due date';
-        return `<button type="button" class="picker-task ${added ? 'added' : ''}" data-picker-task="${escHtml(task.id)}" data-${added ? 'remove' : 'add'}-task="${escHtml(task.id)}" ${_completing ? 'disabled' : ''} aria-label="${escHtml(`${added ? 'Remove from session' : 'Add to session'}: ${task.content}`)}" ${added ? 'title="Remove from this session; keep in Todoist"' : ''}><span class="picker-task-copy"><strong>${escHtml(task.content)}</strong><small>${escHtml(projects[task.project_id]?.name || 'Inbox')} · ${escHtml(dueText)}${added ? ' · In your session' : ''}</small></span><span class="picker-task-action">${icon(added ? 'close' : 'plus')}${added ? 'Remove' : 'Add'}</span></button>`;
+        return `<button type="button" class="picker-task ${added ? 'added' : ''}" data-picker-task="${escHtml(task.id)}" data-${added ? 'remove' : 'add'}-task="${escHtml(task.id)}" ${_completing ? 'disabled' : ''} aria-label="${escHtml(`${added ? 'Remove from session' : 'Add to session'}: ${task.content}`)}" ${added ? 'title="Remove from this session; keep in Todoist"' : ''}><span class="picker-task-copy"><strong>${escHtml(task.content)}</strong><small>${escHtml(task.focusOnly ? 'Focus only' : projects[task.project_id]?.name || 'Inbox')} · ${escHtml(dueText)}${added ? ' · In your session' : ''}</small></span><span class="picker-task-action">${icon(added ? 'close' : 'plus')}${added ? 'Remove' : 'Add'}</span></button>`;
       }).join('') : `<div class="tool-empty">${scope === 'session' && !query ? 'Your session is empty. Choose Today & overdue or All tasks to add tasks.' : 'No matching tasks. Try a different search or choose All tasks.'}</div>`;
       if (more) {
         const next = document.createElement('button');
@@ -338,7 +358,7 @@
       rollover.setAttribute('aria-hidden', 'true');
       rollover.inert = true;
     }
-    openDialog('Add Todoist tasks', 'Choose tasks for this session, or remove ones you no longer need here. Removed tasks stay in Todoist.', `<div role="group" aria-label="Add Todoist tasks" id="todoistTaskPicker"><div class="picker-search"><label class="sr-only" for="pickerSearch">Search Todoist tasks</label><input id="pickerSearch" type="search" autocomplete="off" placeholder="Search tasks, projects or labels" aria-label="Search Todoist tasks"><label class="sr-only" for="pickerScope">Tasks to show</label><select id="pickerScope" aria-label="Tasks to show"><option value="today">Today & overdue</option><option value="due-today">Due today only</option><option value="all">All tasks</option><option value="session">In your session</option></select></div><p class="picker-hint" id="pickerHint">Search includes all your tasks, even those due later.</p><div class="picker-status"><span id="pickerStatus" role="status"></span><button type="button" id="pickerRefresh" class="text-button">Refresh</button></div><div id="pickerResults" class="picker-results" role="group" aria-label="Todoist tasks"></div><div class="picker-footer"><span id="pickerAnnouncement" role="status" aria-live="polite"></span><button type="button" id="pickerDone" class="ws-button" aria-label="Done">Done</button></div></div>`, 'Add Todoist tasks');
+    openDialog('Add Todoist tasks', 'Choose tasks for this session, or remove ones you no longer need here. Removing a Todoist task keeps it in Todoist.', `<div role="group" aria-label="Add Todoist tasks" id="todoistTaskPicker"><div class="picker-search"><label class="sr-only" for="pickerSearch">Search Todoist tasks</label><input id="pickerSearch" type="search" autocomplete="off" placeholder="Search tasks, projects or labels" aria-label="Search Todoist tasks"><label class="sr-only" for="pickerScope">Tasks to show</label><select id="pickerScope" aria-label="Tasks to show"><option value="today">Today & overdue</option><option value="due-today">Due today only</option><option value="all">All tasks</option><option value="session">In your session</option></select></div><p class="picker-hint" id="pickerHint">Search includes all your tasks, even those due later.</p><div class="picker-status"><span id="pickerStatus" role="status"></span><button type="button" id="pickerRefresh" class="text-button">Refresh</button></div><div id="pickerResults" class="picker-results" role="group" aria-label="Todoist tasks"></div><div class="picker-footer"><span id="pickerAnnouncement" role="status" aria-live="polite"></span><button type="button" id="pickerDone" class="ws-button" aria-label="Done">Done</button></div></div>`, 'Add Todoist tasks');
     $('pickerSearch').oninput = renderTaskPicker;
     $('pickerScope').onchange = () => {
       $('pickerHint').textContent = $('pickerScope').value === 'session' ? 'Search within your session. Reorder these tasks in the main list.' : 'Search includes all your tasks, even those due later.';
@@ -357,7 +377,7 @@
         if (index < 0) return;
         const task = tasks[index];
         removeTaskFromSession(index);
-        $('pickerAnnouncement').textContent = `Removed “${task.content}” from your session. It is still in Todoist.`;
+        $('pickerAnnouncement').textContent = removalMessage(task);
       } else {
         const task = allTasks.find(t => String(t.id) === id) || itemsById[id];
         if (!task || taskIndex(id) >= 0) { renderTaskPicker(); return; }
@@ -657,6 +677,7 @@
     refreshWorkspace();
   };
   $('retrySync').onclick = async () => {
+    window.liveFocus?.refresh();
     if (_syncInFlight) return;
     $('retrySync').disabled = true;
     try { await Promise.all([refreshTaskData({ force: true, full: true }), _syncReady ? FocusSync.sync({ force: true }) : Promise.resolve()]); }
@@ -671,7 +692,9 @@
     if (!screen.classList.contains('active') || isCompact || document.hidden) return;
     const date = new Date();
     $('workspaceDate').textContent = date.toLocaleDateString(undefined, { weekday:'long', month:'long', day:'numeric' });
-    $('currentProject').textContent = tasks[currentIndex] ? projects[tasks[currentIndex].project_id]?.name || 'Inbox' : 'A fresh start';
+    $('quickTask').querySelector('button').disabled = _completing;
+    $('dropBtn').title = tasks[currentIndex]?.focusOnly ? 'Remove from Focus' : 'Remove from this session (keeps task in Todoist)';
+    $('currentProject').textContent = tasks[currentIndex]?.focusOnly ? 'Focus only' : tasks[currentIndex] ? projects[tasks[currentIndex].project_id]?.name || 'Inbox' : 'A fresh start';
     const signature = JSON.stringify([localDateKey(), tasks.map(t=>[t.id,t.content,t.project_id,t.due,t.duration,t.priority]), currentIndex, taskGoals, projects, workDurationMins, _completing]);
     if (signature !== queueSignature) {
       const minutes = tasks.reduce((sum,t)=>sum+core.estimate(t,taskGoals,workDurationMins),0);
@@ -684,8 +707,8 @@
         const due = taskDueDateKey(task);
         const dueLabel = due && due < localDateKey() ? 'Overdue' : due === localDateKey() ? 'Today' : due || 'No due date';
         const id = escHtml(task.id), title = escHtml(task.content), disabled = _completing ? 'disabled' : '';
-        return `<div class="queue-row ${i===currentIndex?'current':''}" data-queue-id="${id}"><button class="queue-grip" data-drag-task="${id}" draggable="${!_completing}" ${disabled} title="Drag to reorder, or use ↑ and ↓" aria-label="Reorder ${title}; use up and down arrow keys">${icon('grip')}</button><button class="queue-select" data-task-id="${id}" ${disabled} ${i===currentIndex?'aria-current="step"':''}><span class="queue-number">${i===currentIndex?icon('focus'):String(i+1).padStart(2,'0')}</span><span class="queue-copy"><strong>${title}</strong><small>${escHtml(projects[task.project_id]?.name || 'Inbox')}<span class="${dueLabel==='Overdue'?'overdue':''}"> · ${escHtml(dueLabel)}</span></small></span></button><div class="queue-actions"><button class="queue-duration" data-edit-duration="${id}" ${disabled} title="Set task duration" aria-label="Set duration for ${title}">${icon('clock')}${core.estimate(task,taskGoals,workDurationMins)}m</button><button class="queue-tool" data-move-task="${id}" data-direction="up" ${_completing || i===0 ? 'disabled' : ''} title="Move up" aria-label="Move ${title} up">${icon('up')}</button><button class="queue-tool" data-move-task="${id}" data-direction="down" ${_completing || i===tasks.length-1 ? 'disabled' : ''} title="Move down" aria-label="Move ${title} down">${icon('down')}</button><button class="queue-tool queue-remove" data-remove-task="${id}" ${disabled} title="Remove from session; keep in Todoist" aria-label="Remove ${title} from session">${icon('close')}</button></div></div>`;
-      }).join('') : `<div class="queue-empty">${icon('leaf')}<h3>Start with one thing.</h3><p>Add a few tasks from Todoist to make room for your best work.</p></div>`;
+        return `<div class="queue-row ${i===currentIndex?'current':''}" data-queue-id="${id}"><button class="queue-grip" data-drag-task="${id}" draggable="${!_completing}" ${disabled} title="Drag to reorder, or use ↑ and ↓" aria-label="Reorder ${title}; use up and down arrow keys">${icon('grip')}</button><button class="queue-select" data-task-id="${id}" ${disabled} ${i===currentIndex?'aria-current="step"':''}><span class="queue-number">${i===currentIndex?icon('focus'):String(i+1).padStart(2,'0')}</span><span class="queue-copy"><strong>${title}</strong><small>${escHtml(task.focusOnly ? 'Focus only' : projects[task.project_id]?.name || 'Inbox')}<span class="${dueLabel==='Overdue'?'overdue':''}"> · ${escHtml(dueLabel)}</span></small></span></button><div class="queue-actions"><button class="queue-duration" data-edit-duration="${id}" ${disabled} title="Set task duration" aria-label="Set duration for ${title}">${icon('clock')}${core.estimate(task,taskGoals,workDurationMins)}m</button><button class="queue-tool" data-move-task="${id}" data-direction="up" ${_completing || i===0 ? 'disabled' : ''} title="Move up" aria-label="Move ${title} up">${icon('up')}</button><button class="queue-tool" data-move-task="${id}" data-direction="down" ${_completing || i===tasks.length-1 ? 'disabled' : ''} title="Move down" aria-label="Move ${title} down">${icon('down')}</button><button class="queue-tool queue-remove" data-remove-task="${id}" ${disabled} title="Remove from session" aria-label="Remove ${title} from session">${icon('close')}</button></div></div>`;
+      }).join('') : `<div class="queue-empty">${icon('leaf')}<h3>Start with one thing.</h3><p>Type a task above or choose one from Todoist.</p></div>`;
       if (focused) {
         const control = Array.from(queue.querySelectorAll(`[${focused.attribute}]`)).find(el => el.getAttribute(focused.attribute) === focused.id && (!focused.direction || el.dataset.direction === focused.direction) && !el.disabled);
         (control || $('queueAdd')).focus({preventScroll:true});
@@ -696,6 +719,7 @@
     const deviceError = typeof FocusSync !== 'undefined' && _syncReady && FocusSync.lastError;
     const syncedAt = taskSyncStatus.lastSuccess ? new Date(taskSyncStatus.lastSuccess).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) : '';
     $('connectionLabel').textContent = !navigator.onLine ? 'Offline · using saved tasks' : _syncInFlight ? 'Syncing tasks…' : taskSyncStatus.error ? 'Task sync failed · try again' : deviceError ? 'Device sync failed · try again' : syncedAt ? `Tasks synced at ${syncedAt}` : 'Tasks have not synced yet';
+    if (window.liveFocus?.active) $('connectionLabel').textContent += ' · ' + $('liveStatus').textContent;
     $('retrySync').disabled = _syncInFlight || !navigator.onLine;
     $('retrySync').textContent = taskSyncStatus.error || deviceError ? 'Retry sync' : 'Sync now';
     const stats = loadStats();

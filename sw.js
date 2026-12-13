@@ -13,7 +13,7 @@
  * deletes every older cache.
  * ------------------------------------------------------------------------- */
 
-const CACHE_VERSION = 'focus-v31';
+const CACHE_VERSION = 'focus-v33';
 const SHELL_CACHE = CACHE_VERSION + '-shell';
 
 // Relative URLs so this works under a GitHub Pages project subpath. Every file
@@ -26,6 +26,7 @@ const SHELL = [
   './workspace-core.js',
   './focus-history.js',
   './focus-sync.js',
+  './supabase.min.js', './focus-live.js', './live-ui.js',
   './todoist-completion.js',
   './compact.js',
   './compact.css',

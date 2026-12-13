@@ -25,7 +25,7 @@ const TASK = { id: '9001', content: 'Write the report', project_id: 'P1', labels
 const PROJECTS = [{ id: 'P1', name: 'Work', color: 'blue' }];
 
 // `state` is mutable so a test can flip the mock mid-page (e.g. outage → recovery).
-async function boot(browser, { localStorage: ls, state = {}, items = [TASK] }) {
+async function boot(browser, { localStorage: ls, state = {}, items = [TASK], beforeLoad }) {
   state.syncStatus = state.syncStatus || 200;
   state.requests = [];
   state.syncBodies = [];
@@ -53,7 +53,13 @@ async function boot(browser, { localStorage: ls, state = {}, items = [TASK] }) {
     if (u.endsWith('/api/v1/tasks/T1')) return r.fulfill({ json: { id: 'T1', description: '' } });
     return r.fulfill({ json: {} });
   });
-  await page.addInitScript(vals => { for (const [k, v] of Object.entries(vals)) localStorage.setItem(k, v); }, ls);
+  await page.addInitScript(vals => {
+    if (!sessionStorage.getItem('booted')) {
+      for (const [k, v] of Object.entries(vals)) localStorage.setItem(k, v);
+      sessionStorage.setItem('booted','1');
+    }
+  }, ls);
+  if (beforeLoad) await beforeLoad(page);
   await page.goto(`http://127.0.0.1:${PORT}/index.html`);
   await page.waitForTimeout(700);
   return { ctx, page, errors, state };
@@ -81,6 +87,33 @@ const base = {
   await new Promise(r => server.listen(PORT, '127.0.0.1', r));
   const browser = await chromium.launch();
   try {
+    await require("./live-browser")(browser, boot, base, TASK);
+    // Focus-only rows survive a full Todoist refresh and browser restart.
+    {
+      const {ctx,page,state,errors} = await boot(browser,{localStorage:base});
+      await page.setViewportSize({width:390,height:844});
+      await page.fill('#quickTitle','   ');
+      await page.click('#quickTask button');
+      assert.equal(await page.evaluate(()=>tasks.length),1);
+      const title = 'Take the trash out <today> & recycle';
+      await page.fill('#quickTitle',title);
+      await page.press('#quickTitle','Enter');
+      await page.click('[data-queue-id^="focus:"] .queue-select');
+      await page.evaluate(()=>refreshTaskData({force:true,full:true}));
+      await page.reload();
+      await page.waitForSelector('.focus-only-title');
+      assert.equal(await page.textContent('.focus-only-title'),title);
+      assert.equal(await page.locator('#taskLink').count(),0);
+      assert.deepEqual(await page.evaluate(()=>collectLocalState().session.taskIds),['9001']);
+      await page.evaluate(()=>{startTimer(true);pauseTimer();});
+      await page.click('#completeBtn');
+      assert.deepEqual(await page.evaluate(()=>tasks.map(t=>t.id)),['9001']);
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.focus_history_v1).records[0].content),title);
+      assert.ok(!state.syncBodies.some(body=>new URLSearchParams(body).has('commands')));
+      assert.ok(!state.requests.some(url=>url.includes('/comments') || url.includes('focus%3A')));
+      assert.deepEqual(errors,[]);
+      await ctx.close();
+    }
     // Refresh cached titles on launch, skip empty deltas, and page broad searches.
     {
       const items = [{ ...TASK, content: 'Updated report' },
@@ -576,7 +609,7 @@ const base = {
             || document.body.scrollHeight > window.innerHeight + 1
         };
       });
-      assert.match(settings.versionText, /Focus 3\.0\.26/);
+      assert.ok(settings.versionText.includes("Focus " + require("../desktop/package.json").version));
       assert.ok(
         settings.bodyOverflow === 'auto' || settings.bodyOverflow === 'scroll' || settings.versionVisible,
         'settings should unlock page scroll or already fit, got ' + JSON.stringify(settings)
