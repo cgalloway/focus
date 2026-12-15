@@ -38,3 +38,29 @@ precondition(state.timer.seconds(at:now) == -70)
 state.index = 99
 precondition((try? state.validate()) == nil)
 print("Watch session checks passed")
+
+let paused = try row.state.changing(.pause, at: now)
+precondition(paused.timer.left == 60 && paused.timer.end == nil && paused.timer.owner == nil)
+let extended = try paused.changing(.extend, at: now)
+precondition(extended.timer.left == 360 && extended.timer.initial == 900 && extended.timer.extra == 300)
+let running = try extended.changing(.start, at: now)
+precondition(running.timer.end == 1360000 && running.timer.left == nil && running.timer.owner == "focus-native")
+precondition((try? running.changing(.start, at: now)) == nil)
+let longer = try running.changing(.extend, at: now.addingTimeInterval(10))
+precondition(longer.timer.end == 1660000 && longer.ids == running.ids)
+let late = now.addingTimeInterval(400)
+precondition((try? running.changing(.pause, at: late)) == nil)
+let restarted = try running.changing(.extend, at: late)
+precondition(restarted.timer.seconds(at: late) == 300)
+var blocked = running
+blocked.timer.rest = true
+precondition((try? blocked.changing(.extend, at: now)) == nil)
+blocked.timer.rest = false
+blocked.claimUntil = 1005000
+precondition((try? blocked.changing(.pause, at: now)) == nil)
+blocked.claimUntil = nil
+blocked.timer.overtime = 990000
+blocked.timer.end = nil
+let recovered = try blocked.changing(.extend, at: now)
+precondition(recovered.timer.overtime == nil && recovered.timer.end == 1300000)
+print("Remote control checks passed")
