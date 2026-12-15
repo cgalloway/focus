@@ -97,3 +97,56 @@ struct Row: Codable {
     let revision: Int
     let state: Session
 }
+
+enum TimerAction { case start, pause, extend }
+
+extension ClockState {
+    var primaryAction: TimerAction? {
+        guard !rest, overtime == nil else { return nil }
+        if end != nil { return .pause }
+        return (left ?? initial) > 0 ? .start : nil
+    }
+
+    var actionName: String {
+        if end != nil { return "Pause" }
+        return (left ?? initial) == initial ? "Start" : "Resume"
+    }
+}
+
+extension Session {
+    func changing(_ action: TimerAction, at now: Date) throws -> Session {
+        guard current != nil, !timer.rest, !locked(now), watchCommand == nil,
+              timer.initial <= 10_000_000, (0...timer.initial).contains(timer.extra)
+        else { throw FocusError.changed }
+        var result = self
+        let seconds = timer.seconds(at: now)
+        let stamp = now.timeIntervalSince1970 * 1000
+        guard seconds <= 10_000_000 else { throw FocusError.invalid }
+        switch action {
+        case .pause:
+            guard timer.primaryAction == .pause, seconds > 0 else { throw FocusError.changed }
+            result.timer.left = seconds
+            result.timer.owner = nil
+            result.timer.end = nil
+        case .start:
+            guard timer.primaryAction == .start else { throw FocusError.changed }
+            result.timer.owner = "focus-native"
+            result.timer.left = nil
+            result.timer.end = stamp + Double(seconds) * 1000
+        case .extend:
+            result.timer.extra += 300
+            result.timer.initial += 300
+            if timer.end != nil || timer.overtime != nil {
+                result.timer.end = max(stamp, timer.end ?? stamp) + 300000
+                result.timer.overtime = nil
+                result.timer.pendingBreak = nil
+                result.timer.owner = "focus-native"
+                result.timer.left = nil
+            } else {
+                result.timer.left = max(0, seconds) + 300
+            }
+        }
+        result.timer.idle = false
+        return result
+    }
+}

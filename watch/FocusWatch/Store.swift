@@ -42,7 +42,7 @@ final class Store: ObservableObject {
     private var verified: String?
     private var taskInfo: TaskInfo?
     private var taskRead = Date.distantPast
-    private var fetching = false
+    @Published private(set) var fetching = false
     @Published private(set) var row: Row?
     @Published private(set) var title = ""
     @Published private(set) var message = ""
@@ -125,7 +125,7 @@ final class Store: ObservableObject {
             guard let name = state.focusTitles?[id] else { throw FocusError.invalid }
             title = name
         } else {
-            guard let token = saved.todoist else { message = Self.missingToken; return }
+            guard let token = saved.todoist else { title = "Todoist task"; message = Self.missingToken; return }
             if verified != state.account {
                 try await service.checkAccount(state.account,token:token)
                 verified = state.account
@@ -138,6 +138,23 @@ final class Store: ObservableObject {
         }
         message = state.locked(Date()) ? FocusError.pending.rawValue : ""
         fresh = true
+    }
+
+    var canControl: Bool {
+        guard let state = row?.state, state.current != nil, !state.timer.rest,
+              state.watchCommand == nil, !state.locked(Date()) else { return false }
+        return !working && !fetching && (fresh || message == Self.missingToken)
+    }
+
+    func change(_ action: TimerAction, revision: Int) async {
+        guard canControl, let original = row, original.revision == revision else { return }
+        working = true
+        defer { working = false }
+        do {
+            let saved = try await credentials()
+            let state = try original.state.changing(action, at: Date())
+            row = try await service.replace(original, with: state, login: saved)
+        } catch { failure(error) }
     }
 
     func advance(done: Bool, revision: Int) async {
