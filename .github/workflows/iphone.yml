@@ -24,6 +24,15 @@ jobs:
         working-directory: iphone
         run: |
           xcodebuild -project FocusLive.xcodeproj -scheme FocusLive -destination 'generic/platform=iOS' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+      - name: Verify both projects and shared sources
+        run: |
+          test -s iphone/FocusLive.xcodeproj/project.pbxproj
+          test -s watch/FocusWatch.xcodeproj/project.pbxproj
+          for source in Store Session Service FocusWatch; do
+            test -s "watch/FocusWatch/$source.swift"
+          done
+          test -s iphone/App/Info.plist
+          test -s iphone/Widget/Info.plist
       - uses: actions/upload-artifact@v4
         with:
           name: FocusLive-source

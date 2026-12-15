@@ -19,7 +19,7 @@ struct RefreshFocusIntent: LiveActivityIntent {
 struct FocusShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: RefreshFocusIntent(),
-                    phrases: ["Show my \\(.applicationName) timer"],
+                    phrases: ["Show my \(.applicationName) timer"],
                     shortTitle: "Show Focus Timer", systemImageName: "timer")
     }
 }
