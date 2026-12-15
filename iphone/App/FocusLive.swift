@@ -4,7 +4,12 @@ import SwiftUI
 @main
 struct FocusLiveApp: App {
     @UIApplicationDelegateAdaptor(ForegroundAlerts.self) var delegate
-    var body: some Scene { WindowGroup { Companion() } }
+    var body: some Scene {
+        WindowGroup { Companion() }
+            .backgroundTask(.appRefresh("com.carlgalloway.focus.live.refresh")) {
+                await LiveController.shared.backgroundCheck()
+            }
+    }
 }
 
 typealias Snapshot = FocusAttributes.ContentState
@@ -24,14 +29,15 @@ extension Store {
 @MainActor
 struct Companion: View {
     @AppStorage("timerAlerts") private var wantsAlerts = false
-    @StateObject private var alerts = TimerAlerts()
-    @StateObject private var store = Store()
+    @AppStorage("automaticIsland") private var automatic = false
+    @ObservedObject private var live = LiveController.shared
+    @ObservedObject private var alerts = LiveController.shared.alerts
+    @ObservedObject private var store = LiveController.shared.store
     @Environment(\.scenePhase) private var phase
     @State private var email = ""
     @State private var password = ""
     @State private var token = ""
-    @State private var error = ""
-    @State private var showing = !LiveTimer.activities.isEmpty
+
 
     var body: some View {
         NavigationStack {
@@ -41,22 +47,48 @@ struct Companion: View {
                         if let current = store.snapshot(now: Date()) {
                             TimerCard(state: current)
                                 .listRowBackground(Color(red: 0.07, green: 0.17, blue: 0.14))
-                            if !showing {
-                                Button("Show on Lock Screen & Dynamic Island") { start(current) }
+                            if !live.showing {
+                                Button("Show on Lock Screen & Dynamic Island") { live.start(current) }
                             }
-                        } else if store.message.isEmpty {
-                            Text("Start a timer in Focus, then return here.")
+                        } else if let row = store.row, row.state.current != nil {
+                            Text(store.title).font(.headline).privacySensitive()
+                            let remaining = row.state.timer.seconds(at: Date())
+                            Text(remaining > 0 ? String(format: "%02d:%02d remaining", remaining / 60, remaining % 60) : "Time’s up")
+                                .monospacedDigit().foregroundStyle(.secondary)
                         }
-                        if showing {
-                            Button("Hide Live Activity") { Task { await hide() } }
+                        if let row = store.row, row.state.current != nil, !row.state.timer.rest {
+                            HStack {
+                                if let action = row.state.timer.primaryAction, row.state.timer.seconds(at: Date()) > 0 {
+                                    Button(row.state.timer.actionName) { change(action, row.revision) }
+                                }
+                                Spacer()
+                                Button("+5 min") { change(.extend, row.revision) }
+                            }.buttonStyle(.borderedProminent).disabled(!store.canControl)
+                            HStack {
+                                Button("Done") { advance(true, row.revision) }
+                                Spacer()
+                                Text("Task \(row.state.index + 1) of \(row.state.ids.count)").font(.caption)
+                                Spacer()
+                                Button("Skip") { advance(false, row.revision) }.disabled(row.state.ids.count < 2)
+                            }.buttonStyle(.bordered).disabled(!store.canAct)
+                        }
+                        Toggle("Show automatically while open", isOn: $automatic)
+                            .onChange(of: automatic) { _, enabled in
+                                if enabled { Task { await live.sync() } }
+                            }
+                        if live.showing {
+                            Button("Hide Live Activity") {
+                                automatic = false
+                                Task { await live.hide() }
+                            }
                         }
                     } footer: {
-                        Text("Your task title may be visible while locked. Open Focus Live after changing tasks or pausing elsewhere to refresh the display.")
+                        Text("Your task title may be visible while locked. Use Show Focus Timer in Shortcuts or refresh from the Lock Screen after changes elsewhere.")
                     }
                     Section {
                         Toggle("Alert when time runs out", isOn: $wantsAlerts)
                             .onChange(of: wantsAlerts) { _, enabled in
-                                if enabled { Task { await updateAlert() } }
+                                if enabled { Task { await live.updateAlert() } }
                                 else { alerts.cancel() }
                             }
                         if let date = alerts.scheduled {
@@ -67,15 +99,16 @@ struct Companion: View {
                         Text("Uses the last timer synced here. Reopen this app after changes elsewhere to update or cancel the alert.")
                     }
                     Section {
-                        Button("Refresh") { Task { await sync() } }
+                        Button("Refresh") { Task { await live.sync() } }
                         Button("Sign out", role: .destructive) {
                             store.disconnect()
                             if !store.signedIn {
                                 wantsAlerts = false
                                 alerts.cancel()
-                                Task { await hide() }
+                                automatic = false
+                                Task { await live.hide() }
                             }
-                        }
+                        }.disabled(store.working || store.fetching)
                     }
                 } else {
                     Section {
@@ -89,6 +122,7 @@ struct Companion: View {
                                                    password: password, token: token.trimmingCharacters(in: .whitespacesAndNewlines))
                                 password = ""
                                 token = ""
+                                await live.reconcile(allowStart: automatic)
                             }
                         }.disabled(store.working || email.isEmpty || password.isEmpty)
                     } footer: {
@@ -96,65 +130,31 @@ struct Companion: View {
                     }
                 }
                 if !store.message.isEmpty { Text(store.message) }
-                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                if !live.error.isEmpty { Text(live.error).foregroundStyle(.red) }
             }
             .navigationTitle("Focus Live")
             .task(id: phase) {
+                if phase == .background { live.scheduleCheck() }
                 guard phase == .active else { return }
                 while !Task.isCancelled {
-                    await sync()
+                    await live.sync()
                     do { try await Task.sleep(for: .seconds(5)) } catch { return }
                 }
             }
         }
     }
 
-    func content(_ state: Snapshot) -> ActivityContent<Snapshot> {
-        ActivityContent(state: state, staleDate: state.deadline)
-    }
-
-    func start(_ current: Snapshot) {
-        guard LiveTimer.activities.isEmpty else { showing = true; return }
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            error = "Enable Live Activities for Focus Live in iPhone Settings."
-            return
-        }
-        do {
-            _ = try LiveTimer.request(attributes: FocusAttributes(), content: content(current), pushType: nil)
-            showing = true
-            error = ""
-        } catch { self.error = error.localizedDescription }
-    }
-
-    func hide() async {
-        for activity in LiveTimer.activities { await activity.end(nil, dismissalPolicy: .immediate) }
-        showing = false
-        error = ""
-    }
-
-    func updateAlert() async {
-        guard wantsAlerts, store.signedIn else { return }
-        if let current = store.snapshot(now: Date()) {
-            await alerts.schedule(current.deadline)
-        } else if store.message != FocusError.network.rawValue {
-            alerts.cancel()
+    func change(_ action: TimerAction, _ revision: Int) {
+        Task {
+            await store.change(action, revision: revision)
+            await live.reconcile(allowStart: automatic)
         }
     }
 
-    func sync() async {
-        await store.refresh()
-        guard !Task.isCancelled else { return }
-        guard !store.working, store.message != FocusError.network.rawValue else { return }
-        await updateAlert()
-        showing = !LiveTimer.activities.isEmpty
-        guard showing else { return }
-        guard store.signedIn, let state = store.row?.state, state.current != nil else {
-            await hide()
-            return
-        }
-        guard let current = store.snapshot(now: Date()) else { await hide(); return }
-        for activity in LiveTimer.activities where activity.content.state != current {
-            await activity.update(content(current))
+    func advance(_ done: Bool, _ revision: Int) {
+        Task {
+            await store.advance(done: done, revision: revision)
+            await live.reconcile(allowStart: automatic)
         }
     }
 }

@@ -103,6 +103,7 @@ final class Store: ObservableObject {
     }
 
     func refresh() async {
+        if login == nil { login = Vault.load(); signedIn = login != nil }
         guard signedIn && !working && !fetching else { return }
         fetching = true
         defer { fetching = false }

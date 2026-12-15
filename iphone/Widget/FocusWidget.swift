@@ -1,18 +1,19 @@
 import ActivityKit
 import SwiftUI
+import AppIntents
 import WidgetKit
 
 @main
 struct FocusWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: FocusAttributes.self) { context in
-            TimerCard(state: context.state).padding()
+            HStack { TimerCard(state: context.state); Button(intent: RefreshFocusIntent()) { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Refresh timer") }.padding()
                 .activityBackgroundTint(Color(red: 0.07, green: 0.17, blue: 0.14))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label("Focus", systemImage: "leaf.fill").foregroundStyle(.mint)
+                    Button(intent: RefreshFocusIntent()) { Label("Refresh", systemImage: "arrow.clockwise") }.tint(.mint)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Countdown(deadline: context.state.deadline)
