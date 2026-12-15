@@ -7,22 +7,25 @@ import WidgetKit
 struct FocusWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: FocusAttributes.self) { context in
-            HStack { TimerCard(state: context.state); Button(intent: RefreshFocusIntent()) { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Refresh timer") }.padding()
+            VStack(spacing: 8) {
+                TimerCard(state: context.state)
+                IslandControls(state: context.state)
+            }.padding()
                 .activityBackgroundTint(Color(red: 0.07, green: 0.17, blue: 0.14))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Button(intent: RefreshFocusIntent()) { Label("Refresh", systemImage: "arrow.clockwise") }.tint(.mint)
+                    Label(context.state.paused == nil ? "Focus" : "Paused", systemImage: "leaf.fill").foregroundStyle(.mint)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Countdown(deadline: context.state.deadline)
+                    Countdown(state: context.state)
                         .font(.headline).multilineTextAlignment(.trailing).frame(width: 88)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(context.state.title).font(.headline).lineLimit(2).privacySensitive()
-                        Text("Ends \(context.state.deadline, style: .time)").font(.caption).foregroundStyle(.secondary)
+                        IslandControls(state: context.state)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
@@ -35,7 +38,7 @@ struct FocusWidget: Widget {
                     .foregroundStyle(.white)
                     .privacySensitive()
             } compactTrailing: {
-                Countdown(deadline: context.state.deadline)
+                Countdown(state: context.state)
                     .font(.subheadline.weight(.semibold))
                     .multilineTextAlignment(.trailing)
                     .foregroundStyle(.mint).frame(width: 51)
@@ -44,5 +47,25 @@ struct FocusWidget: Widget {
             }
             .keylineTint(.mint)
         }
+    }
+}
+
+struct IslandControls: View {
+    let state: FocusAttributes.ContentState
+    var body: some View {
+        HStack {
+            if let revision = state.revision {
+                Button(intent: AdjustFocusIntent(revision: revision, extend: false)) {
+                    Image(systemName: state.paused == nil ? "pause.fill" : "play.fill")
+                }.accessibilityLabel(state.paused == nil ? "Pause" : "Resume")
+                Button(intent: AdjustFocusIntent(revision: revision, extend: true)) {
+                    Text("+5 min")
+                }
+            }
+            Spacer()
+            Button(intent: RefreshFocusIntent()) {
+                Image(systemName: "arrow.clockwise")
+            }.accessibilityLabel("Refresh timer")
+        }.buttonStyle(.bordered).tint(.mint)
     }
 }

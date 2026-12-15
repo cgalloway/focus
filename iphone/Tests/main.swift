@@ -13,3 +13,10 @@ timer.end = nil
 timer.left = 898
 precondition(timer.deadline(after: now) == nil)
 print("Deadline checks passed")
+precondition(timer.pausedSeconds(sameTask:true) == 898)
+precondition(timer.pausedSeconds(sameTask:false) == nil)
+timer.rest = true
+precondition(timer.pausedSeconds(sameTask:true) == nil)
+timer.rest = false
+timer.overtime = now.timeIntervalSince1970 * 1000
+precondition(timer.pausedSeconds(sameTask:true) == nil)

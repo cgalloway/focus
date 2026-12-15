@@ -7,3 +7,11 @@ extension ClockState {
         return deadline > now ? deadline : nil
     }
 }
+
+extension ClockState {
+    func pausedSeconds(sameTask: Bool) -> Int? {
+        guard sameTask, end == nil, overtime == nil, !rest,
+              let left, left > 0 else { return nil }
+        return left
+    }
+}

@@ -24,3 +24,26 @@ struct FocusShortcuts: AppShortcutsProvider {
     }
 }
 #endif
+
+struct AdjustFocusIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Adjust Focus Timer"
+    static var isDiscoverable = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @Parameter(title: "Session revision") var revision: Int
+    @Parameter(title: "Add five minutes") var extend: Bool
+
+    init() {}
+    init(revision: Int, extend: Bool) {
+        self.revision = revision
+        self.extend = extend
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        #if !WIDGET_EXTENSION
+        try await LiveController.shared.adjust(revision: revision, extend: extend)
+        #endif
+        return .result()
+    }
+}
