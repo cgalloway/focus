@@ -91,9 +91,8 @@ struct Companion: View {
                     }
                     Section {
                         Toggle("Alert when time runs out", isOn: $wantsAlerts)
-                            .onChange(of: wantsAlerts) { _, enabled in
-                                if enabled { Task { await live.updateAlert() } }
-                                else { alerts.cancel() }
+                            .onChange(of: wantsAlerts) { _, _ in
+                                Task { await live.updateAlert() }
                             }
                         if let date = alerts.scheduled {
                             Text("Alert scheduled for \(date, style: .time)").foregroundStyle(.secondary)
@@ -105,14 +104,16 @@ struct Companion: View {
                     Section {
                         Button("Refresh") { Task { await live.sync() } }
                         Button("Sign out", role: .destructive) {
-                            store.disconnect()
-                            if !store.signedIn {
+                            Task {
+                                await store.disconnect()
+                                guard !store.signedIn else { return }
                                 wantsAlerts = false
-                                alerts.cancel()
                                 automatic = false
-                                Task { await live.hide() }
+                                await alerts.apply(.cancel)
+                                await live.hide()
+                                live.scheduleCheck()
                             }
-                        }.disabled(store.working || store.fetching)
+                        }.disabled(store.working)
                     }
                 } else {
                     Section {
@@ -140,10 +141,7 @@ struct Companion: View {
             .task(id: phase) {
                 if phase == .background { live.scheduleCheck() }
                 guard phase == .active else { return }
-                while !Task.isCancelled {
-                    await live.sync()
-                    do { try await Task.sleep(for: .seconds(5)) } catch { return }
-                }
+                await store.poll { await live.reconcileForeground() }
             }
         }
     }

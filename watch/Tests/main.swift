@@ -64,3 +64,17 @@ blocked.timer.end = nil
 let recovered = try blocked.changing(.extend, at: now)
 precondition(recovered.timer.overtime == nil && recovered.timer.end == 1300000)
 print("Remote control checks passed")
+var cadence = SyncCadence()
+for _ in 1...5 { precondition(cadence.delay(changed:false,running:false,failed:false) == 5) }
+precondition(cadence.delay(changed:false,running:false,failed:false) == 15)
+precondition(cadence.delay(changed:true,running:false,failed:false) == 5)
+for _ in 1...10 { precondition(cadence.delay(changed:false,running:true,failed:false) == 5) }
+for delay in [5,10,20,30,30] { precondition(cadence.delay(changed:false,running:false,failed:true) == delay) }
+precondition(cadence.delay(changed:false,running:false,failed:false) == 5)
+precondition(AlertPlan.decide(enabled:true,synced:false,timer:nil,now:now) == .keep)
+precondition(AlertPlan.decide(enabled:false,synced:false,timer:nil,now:now) == .cancel)
+precondition(AlertPlan.decide(enabled:true,synced:true,timer:nil,now:now) == .cancel)
+precondition(AlertPlan.decide(enabled:true,synced:true,timer:paused.timer,now:now) == .cancel)
+precondition(AlertPlan.decide(enabled:true,synced:true,timer:running.timer,now:late) == .cancel)
+precondition(AlertPlan.decide(enabled:true,synced:true,timer:running.timer,now:now) == .schedule(now.addingTimeInterval(360)))
+print("Polling and alert policy checks passed")

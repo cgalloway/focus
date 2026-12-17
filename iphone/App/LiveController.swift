@@ -8,7 +8,7 @@ final class LiveController: ObservableObject {
     static let shared = LiveController()
     static let refreshID = "com.carlgalloway.focus.live.refresh"
     let store = Store()
-    let alerts = TimerAlerts()
+    let alerts = TimerAlerts(identifier: "focus-deadline")
     @Published var showing = !LiveTimer.activities.isEmpty
     @Published var error = ""
     private var automaticallyShow: Bool { UserDefaults.standard.bool(forKey: "automaticIsland") }
@@ -38,20 +38,13 @@ final class LiveController: ObservableObject {
     }
 
     func updateAlert() async {
-        guard wantsAlerts, store.signedIn else { return }
-        if let current = store.snapshot(now: Date()) {
-            await alerts.schedule(current.deadline)
-        } else if store.message != FocusError.network.rawValue {
-            alerts.cancel()
-        }
+        await alerts.apply(store.alertPlan(enabled: wantsAlerts))
     }
 
     func reconcile(allowStart: Bool) async {
-        guard store.signedIn, !store.working, !store.fetching,
-              store.fresh || store.message == Store.missingToken ||
-              store.message == "Session complete" || store.message == "Turn on Live Sync in Focus."
-        else { return }
-        showing = !LiveTimer.activities.isEmpty
+        guard store.signedIn, !store.working, !store.fetching, store.synced else { return }
+        let visible = !LiveTimer.activities.isEmpty
+        if showing != visible { showing = visible }
         if let current = store.snapshot(now: Date(), keeping: LiveTimer.activities.first?.content.state) {
             if allowStart && !showing { start(current) }
             for activity in LiveTimer.activities where activity.content.state != current {
@@ -64,12 +57,16 @@ final class LiveController: ObservableObject {
     func sync() async {
         await store.refresh()
         guard !Task.isCancelled else { return }
+        await reconcileForeground()
+    }
+
+    func reconcileForeground() async {
         await reconcile(allowStart: automaticallyShow && UIApplication.shared.applicationState == .active)
     }
 
     func adjust(revision: Int, extend: Bool) async throws {
+        store.restoreLogin()
         guard store.signedIn, !store.working else { throw FocusError.expired }
-        while store.fetching { try await Task.sleep(for: .milliseconds(100)) }
         await store.refresh()
         try Task.checkCancellation()
         guard store.canControl, let row = store.row, row.revision == revision,
@@ -86,8 +83,9 @@ final class LiveController: ObservableObject {
     }
 
     func showLatest() async throws {
+        store.restoreLogin()
         guard store.signedIn else { throw FocusError.expired }
-        while store.fetching || store.working { try await Task.sleep(for: .milliseconds(100)) }
+        while store.working { try await Task.sleep(for: .milliseconds(100)) }
         await store.refresh()
         try Task.checkCancellation()
         guard store.signedIn, !store.fetching, !store.working else { throw FocusError.changed }
@@ -101,10 +99,16 @@ final class LiveController: ObservableObject {
 
     func scheduleCheck() {
         let scheduler = BGTaskScheduler.shared
-        scheduler.cancel(taskRequestWithIdentifier: Self.refreshID)
-        guard store.signedIn, wantsAlerts || !LiveTimer.activities.isEmpty else { return }
+        guard store.signedIn, wantsAlerts || !LiveTimer.activities.isEmpty else {
+            scheduler.cancel(taskRequestWithIdentifier: Self.refreshID)
+            return
+        }
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshID)
-        request.earliestBeginDate = Date().addingTimeInterval(15 * 60)
+        // Let iOS choose an earlier slot for short timers. Submitting the same
+        // identifier replaces the prior request without a cancel/submit gap.
+        let remaining = (store.row?.state.timer.end ?? 0) / 1000 - Date().timeIntervalSince1970
+        let delay = remaining > 0 ? min(900, max(60, remaining / 2)) : 900
+        request.earliestBeginDate = Date().addingTimeInterval(delay)
         try? scheduler.submit(request)
     }
 
@@ -115,6 +119,7 @@ final class LiveController: ObservableObject {
             try? BGTaskScheduler.shared.submit(request)
             return
         }
+        store.restoreLogin()
         await store.refresh()
         if !Task.isCancelled { await reconcile(allowStart: false) }
         scheduleCheck()
