@@ -13,16 +13,12 @@ struct WristView: View {
     @ObservedObject var store: Store
     @Environment(\.scenePhase) private var phase
     @AppStorage("wristAlerts") private var wristAlerts = false
-    @State private var alertError = ""
+    @StateObject private var alerts = TimerAlerts(identifier: "focus-watch-deadline")
     @State private var settings = false
     @State private var email = ""
     @State private var password = ""
     @State private var token = ""
     private let mint = Color(red:0.53,green:0.94,blue:0.69)
-
-    private var alertKey: String {
-        "\(wristAlerts)-\(store.signedIn)-\(store.row?.state.timer.end ?? 0)-\(store.fresh)-\(store.message)"
-    }
 
     var body: some View {
         NavigationStack {
@@ -112,43 +108,26 @@ struct WristView: View {
                         }.disabled(!store.canControl)
                     }
                     Toggle("Timer alert", isOn: $wristAlerts)
-                    Text(alertError.isEmpty ? "Uses the last timer seen on this watch." : alertError).font(.caption2)
+                    Text(alerts.message.isEmpty ? "Uses the last timer seen on this watch." : alerts.message).font(.caption2)
                     Text(store.hasToken ? "Todoist token saved" : "For Todoist tasks, sign in again with your token.").font(.caption)
                     Button("Refresh") { settings = false; Task { await store.refresh() } }
-                    Button("Sign out",role:.destructive) { store.disconnect(); if !store.signedIn { wristAlerts = false }; settings = false }
-                        .disabled(store.working || store.fetching)
+                    Button("Sign out",role:.destructive) {
+                        Task {
+                            await store.disconnect()
+                            if !store.signedIn { wristAlerts = false }
+                            settings = false
+                        }
+                    }.disabled(store.working)
                 }
             }
         }
-        .task(id: alertKey) {
-            guard !wristAlerts || store.fresh || store.message == Store.missingToken ||
-                    store.message == "Session complete" || !store.signedIn else { return }
-            let center = UNUserNotificationCenter.current()
-            let id = "focus-watch-deadline"
-            center.removePendingNotificationRequests(withIdentifiers: [id])
-            alertError = ""
-            guard wristAlerts, store.signedIn else { return }
-            do {
-                guard try await center.requestAuthorization(options: [.alert, .sound]) else {
-                    alertError = "Allow notifications in Settings."
-                    return
-                }
-                guard !Task.isCancelled, let end = store.row?.state.timer.end else { return }
-                let remaining = end / 1000 - Date().timeIntervalSince1970
-                guard remaining > 0 else { return }
-                let content = UNMutableNotificationContent()
-                content.title = "Time’s up"
-                content.body = "Check your Focus timer."
-                content.sound = .default
-                let trigger = UNTimeIntervalNotificationTrigger(timeInterval:max(1, remaining),repeats:false)
-                try await center.add(UNNotificationRequest(identifier:id,content:content,trigger:trigger))
-            } catch { if !Task.isCancelled { alertError = "Couldn’t set alert." } }
+        .onChange(of: store.alertPlan(enabled: wristAlerts), initial: true) { _, _ in
+            Task { await alerts.apply(store.alertPlan(enabled: wristAlerts)) }
         }
-        .task(id:phase) {
+        .task(id: phase) {
             guard phase == .active else { return }
-            while !Task.isCancelled {
-                await store.refresh()
-                do { try await Task.sleep(nanoseconds:5_000_000_000) } catch { return }
+            await store.poll {
+                await alerts.apply(store.alertPlan(enabled: wristAlerts))
             }
         }
     }
