@@ -163,11 +163,11 @@ const base = {
       assert.deepEqual(await ids(), ['due1','due2']);
       await page.fill('#pickerSearch','Plan 2');
       assert.deepEqual(await ids(), ['due2']);
-      await page.click('[data-add-task="due2"]');
-      await page.waitForSelector('[data-remove-task="due2"]');
+      await page.click('#pickerResults [data-add-task="due2"]');
+      await page.waitForSelector('#pickerResults [data-remove-task="due2"]');
       assert.deepEqual(await page.evaluate(()=>tasks.map(t=>[t.id,t.due?.date || null])), [['9001',null],['due2',timed]]);
-      await page.click('[data-remove-task="due2"]');
-      await page.waitForSelector('[data-add-task="due2"]');
+      await page.click('#pickerResults [data-remove-task="due2"]');
+      await page.waitForSelector('#pickerResults [data-add-task="due2"]');
       await page.fill('#pickerSearch','');
       await page.selectOption('#pickerScope','due-today');
       assert.deepEqual(await ids(), ['due0']);
