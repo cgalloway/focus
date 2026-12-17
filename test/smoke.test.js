@@ -143,6 +143,37 @@ const base = {
       assert.deepEqual(errors,[]);
       await ctx.close();
     }
+    // Tomorrow uses the local calendar date, including for timed tasks.
+    {
+      const day = new Date();
+      day.setHours(22, 30, 0, 0);
+      const key = () => [day.getFullYear(), String(day.getMonth()+1).padStart(2,'0'), String(day.getDate()).padStart(2,'0')].join('-');
+      const today = key();
+      day.setDate(day.getDate() + 1);
+      const tomorrow = key(), timed = day.toISOString();
+      day.setDate(day.getDate() + 1);
+      const items = [TASK, ...[today, tomorrow, timed, key()].map((date,i) =>
+        ({...TASK,id:'due'+i,content:'Plan '+i,due:{date}}))];
+      const {ctx,page,errors} = await boot(browser,{localStorage:base,items});
+      await page.click('#queueAdd');
+      await page.selectOption('#pickerScope','tomorrow');
+      const ids = () => page.locator('#pickerResults [data-picker-task]').evaluateAll(rows => rows.map(r=>r.dataset.pickerTask).sort());
+      assert.deepEqual(await ids(), ['due1','due2']);
+      await page.fill('#pickerSearch','Plan');
+      assert.deepEqual(await ids(), ['due1','due2']);
+      await page.fill('#pickerSearch','Plan 2');
+      assert.deepEqual(await ids(), ['due2']);
+      await page.click('#pickerResults [data-add-task="due2"]');
+      await page.waitForSelector('#pickerResults [data-remove-task="due2"]');
+      assert.deepEqual(await page.evaluate(()=>tasks.map(t=>[t.id,t.due?.date || null])), [['9001',null],['due2',timed]]);
+      await page.click('#pickerResults [data-remove-task="due2"]');
+      await page.waitForSelector('#pickerResults [data-add-task="due2"]');
+      await page.fill('#pickerSearch','');
+      await page.selectOption('#pickerScope','due-today');
+      assert.deepEqual(await ids(), ['due0']);
+      assert.deepEqual(errors,[]);
+      await ctx.close();
+    }
     // Refresh cached titles on launch, skip empty deltas, and page broad searches.
     {
       const items = [{ ...TASK, content: 'Updated report' },

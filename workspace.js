@@ -292,14 +292,19 @@
     const sessionIds = positions;
     const candidates = new Map(tasks.map(task => [String(task.id), task]));
     for (const task of allTasks) candidates.set(String(task.id), task);
+    const day = new Date();
+    const today = localDateKey(day);
+    day.setDate(day.getDate() + 1);
+    const tomorrow = localDateKey(day);
     const matches = Array.from(candidates.values()).filter(task => {
       if (task.checked || task.is_deleted || isSyncStoreItem(task)) return false;
       if (scope === 'session' && !sessionIds.has(String(task.id))) return false;
       if (!sessionIds.has(String(task.id)) && task.responsible_uid && currentUserId && String(task.responsible_uid) !== String(currentUserId)) return false;
-      if (scope === 'session' && !query) return true;
+      if (scope === 'tomorrow' && taskDueDateKey(task) !== tomorrow) return false;
+      if ((scope === 'session' || scope === 'tomorrow') && !query) return true;
       if (!query) {
         if (scope === 'all') return true;
-        if (scope === 'due-today') return taskDueDateKey(task) === localDateKey();
+        if (scope === 'due-today') return taskDueDateKey(task) === today;
         return isTodayOrOverdue(task);
       }
       return [task.content, task.description, projects[task.project_id]?.name, ...(task.labels || [])]
@@ -307,7 +312,7 @@
     }).sort((a,b) => scope === 'session' ? positions.get(String(a.id)) - positions.get(String(b.id)) : Number(sessionIds.has(String(a.id))) - Number(sessionIds.has(String(b.id))) || todayViewOrder(a,b));
     const visible = matches.slice(0, pickerLimit);
     const more = matches.length > visible.length;
-    const signature = JSON.stringify([localDateKey(), scope, more, _completing, visible.map(t => [t.id,t.content,t.project_id,t.due,sessionIds.has(String(t.id)),projects[t.project_id]?.name])]);
+    const signature = JSON.stringify([today, scope, more, _completing, visible.map(t => [t.id,t.content,t.project_id,t.due,sessionIds.has(String(t.id)),projects[t.project_id]?.name])]);
     if (signature !== pickerSignature) {
       pickerSignature = signature;
       const list = $('pickerResults');
@@ -316,7 +321,7 @@
       list.innerHTML = matches.length ? visible.map(task => {
         const added = sessionIds.has(String(task.id));
         const due = taskDueDateKey(task);
-        const dueText = due ? due < localDateKey() ? 'Overdue' : due === localDateKey() ? 'Today' : due : 'No due date';
+        const dueText = !due ? 'No due date' : due < today ? 'Overdue' : due === today ? 'Today' : due === tomorrow ? 'Tomorrow' : due;
         return `<button type="button" class="picker-task ${added ? 'added' : ''}" data-picker-task="${escHtml(task.id)}" data-${added ? 'remove' : 'add'}-task="${escHtml(task.id)}" ${_completing ? 'disabled' : ''} aria-label="${escHtml(`${added ? 'Remove from session' : 'Add to session'}: ${task.content}`)}" ${added ? 'title="Remove from this session; keep in Todoist"' : ''}><span class="picker-task-copy"><strong>${escHtml(task.content)}</strong><small>${escHtml(task.focusOnly ? 'Focus only' : projects[task.project_id]?.name || 'Inbox')} · ${escHtml(dueText)}${added ? ' · In your session' : ''}</small></span><span class="picker-task-action">${icon(added ? 'close' : 'plus')}${added ? 'Remove' : 'Add'}</span></button>`;
       }).join('') : `<div class="tool-empty">${scope === 'session' && !query ? 'Your session is empty. Choose Today & overdue or All tasks to add tasks.' : 'No matching tasks. Try a different search or choose All tasks.'}</div>`;
       if (more) {
@@ -358,10 +363,13 @@
       rollover.setAttribute('aria-hidden', 'true');
       rollover.inert = true;
     }
-    openDialog('Add Todoist tasks', 'Choose tasks for this session, or remove ones you no longer need here. Removing a Todoist task keeps it in Todoist.', `<div role="group" aria-label="Add Todoist tasks" id="todoistTaskPicker"><div class="picker-search"><label class="sr-only" for="pickerSearch">Search Todoist tasks</label><input id="pickerSearch" type="search" autocomplete="off" placeholder="Search tasks, projects or labels" aria-label="Search Todoist tasks"><label class="sr-only" for="pickerScope">Tasks to show</label><select id="pickerScope" aria-label="Tasks to show"><option value="today">Today & overdue</option><option value="due-today">Due today only</option><option value="all">All tasks</option><option value="session">In your session</option></select></div><p class="picker-hint" id="pickerHint">Search includes all your tasks, even those due later.</p><div class="picker-status"><span id="pickerStatus" role="status"></span><button type="button" id="pickerRefresh" class="text-button">Refresh</button></div><div id="pickerResults" class="picker-results" role="group" aria-label="Todoist tasks"></div><div class="picker-footer"><span id="pickerAnnouncement" role="status" aria-live="polite"></span><button type="button" id="pickerDone" class="ws-button" aria-label="Done">Done</button></div></div>`, 'Add Todoist tasks');
+    openDialog('Add Todoist tasks', 'Choose tasks for this session, or remove ones you no longer need here. Removing a Todoist task keeps it in Todoist.', `<div role="group" aria-label="Add Todoist tasks" id="todoistTaskPicker"><div class="picker-search"><label class="sr-only" for="pickerSearch">Search Todoist tasks</label><input id="pickerSearch" type="search" autocomplete="off" placeholder="Search tasks, projects or labels" aria-label="Search Todoist tasks"><label class="sr-only" for="pickerScope">Tasks to show</label><select id="pickerScope" aria-label="Tasks to show"><option value="today">Today & overdue</option><option value="due-today">Due today only</option><option value="tomorrow">Tomorrow</option><option value="all">All tasks</option><option value="session">In your session</option></select></div><p class="picker-hint" id="pickerHint">Search includes all your tasks, even those due later.</p><div class="picker-status"><span id="pickerStatus" role="status"></span><button type="button" id="pickerRefresh" class="text-button">Refresh</button></div><div id="pickerResults" class="picker-results" role="group" aria-label="Todoist tasks"></div><div class="picker-footer"><span id="pickerAnnouncement" role="status" aria-live="polite"></span><button type="button" id="pickerDone" class="ws-button" aria-label="Done">Done</button></div></div>`, 'Add Todoist tasks');
     $('pickerSearch').oninput = renderTaskPicker;
     $('pickerScope').onchange = () => {
-      $('pickerHint').textContent = $('pickerScope').value === 'session' ? 'Search within your session. Reorder these tasks in the main list.' : 'Search includes all your tasks, even those due later.';
+      const scope = $('pickerScope').value;
+      $('pickerHint').textContent = scope === 'tomorrow' ? 'Search tasks due tomorrow. Adding them keeps their Todoist due dates.'
+        : scope === 'session' ? 'Search within your session. Reorder these tasks in the main list.'
+        : 'Search includes all your tasks, even those due later.';
       renderTaskPicker();
     };
     $('pickerRefresh').onclick = () => refreshPickerTasks({ force: true, full: true });

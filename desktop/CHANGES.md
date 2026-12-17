@@ -1,3 +1,7 @@
+## 3.1.4 — Tomorrow in the Todoist picker
+
+- Choose Tomorrow in Add Todoist tasks to pick individual tasks for this session while keeping their original due dates.
+
 ## 3.1.3 — Session finish times
 
 - See when each task and the full session should finish. Estimates follow your current timer, saved time, queue order and Pomodoro breaks.
