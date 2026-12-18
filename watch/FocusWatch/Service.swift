@@ -1,0 +1,126 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+struct Login: Codable {
+    struct User: Codable { let id: UUID }
+    let user: User
+    let access_token: String
+    let refresh_token: String
+    let expires_at: Double
+    var todoist: String?
+}
+
+struct TaskInfo {
+    let id: String
+    let title: String
+    let seconds: Int
+}
+
+struct Service {
+    private let project = "https://mjavqbfzscoaettdeoei.supabase.co"
+    private let key = "sb_publishable_RD09pcZOYeTn1CSWk8IrlQ_pSxKqj6f"
+    var http = URLSession(configuration: .ephemeral)
+
+    private func send(_ request: URLRequest, auth: Bool = false, todoist: Bool = false) async throws -> Data {
+        var request = request
+        request.timeoutInterval = 15
+        let (data, response) = try await http.data(for: request)
+        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw FocusError.network }
+        if (200...299).contains(status) { return data }
+        if auth { throw FocusError.signIn }
+        if todoist { throw status == 404 ? FocusError.missing : FocusError.todoist }
+        throw status == 401 ? FocusError.expired : FocusError.network
+    }
+
+    func authenticate(email: String = "", password: String = "", refresh: String? = nil) async throws -> Login {
+        let grant = refresh == nil ? "password" : "refresh_token"
+        var req = URLRequest(url: URL(string: project + "/auth/v1/token?grant_type=" + grant)!)
+        req.httpMethod = "POST"
+        req.setValue(key, forHTTPHeaderField: "apikey")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let params = refresh.map { ["refresh_token": $0] } ?? ["email":email,"password":password]
+        req.httpBody = try JSONEncoder().encode(params)
+        let data = try await send(req, auth:true)
+        return try JSONDecoder().decode(Login.self, from:data)
+    }
+
+    private func request(_ login: Login, revision: Int? = nil) -> URLRequest {
+        var url = project + "/rest/v1/focus_sessions?select=revision,state&user_id=eq." + login.user.id.uuidString
+        if let revision { url += "&revision=eq.\(revision)" }
+        var req = URLRequest(url:URL(string:url)!, cachePolicy:.reloadIgnoringLocalCacheData)
+        req.setValue(key, forHTTPHeaderField:"apikey")
+        req.setValue("Bearer " + login.access_token, forHTTPHeaderField:"Authorization")
+        return req
+    }
+
+    func load(_ login: Login) async throws -> Row? {
+        let data = try await send(request(login))
+        let row = try JSONDecoder().decode([Row].self, from:data).first
+        try row?.state.validate()
+        return row
+    }
+
+    func replace(_ row: Row, with state: Session, login: Login) async throws -> Row {
+        try state.validate()
+        var req = request(login, revision:row.revision)
+        req.httpMethod = "PATCH"
+        req.setValue("application/json", forHTTPHeaderField:"Content-Type")
+        req.setValue("return=representation", forHTTPHeaderField:"Prefer")
+        req.httpBody = try JSONEncoder().encode(Row(revision:row.revision+1,state:state))
+        let data = try await send(req)
+        guard let saved = try JSONDecoder().decode([Row].self, from:data).first,
+              saved.revision == row.revision + 1 else { throw FocusError.changed }
+        return saved
+    }
+
+    private func todo(_ path: String, token: String, fields: [String:String]? = nil) async throws -> Any {
+        guard let url = URL(string:"https://api.todoist.com/api/v1/" + path) else { throw FocusError.invalid }
+        var req = URLRequest(url:url)
+        req.setValue("Bearer " + token, forHTTPHeaderField:"Authorization")
+        if let fields {
+            req.httpMethod = "POST"
+            req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField:"Content-Type")
+            var parts = URLComponents()
+            parts.queryItems = fields.map { URLQueryItem(name:$0.key, value:$0.value) }
+            req.httpBody = parts.percentEncodedQuery?.data(using:.utf8)
+        }
+        let data = try await send(req, todoist:true)
+        return try JSONSerialization.jsonObject(with:data)
+    }
+
+    func checkAccount(_ account: String, token: String) async throws {
+        let result = try await todo("sync", token:token, fields:["sync_token":"*", "resource_types":"[\"user\"]"])
+        guard let user = (result as? [String:Any])?["user"] as? [String:Any],
+              let id = user["id"], String(describing:id) == account else { throw FocusError.todoist }
+    }
+
+    func task(_ id: String, token: String) async throws -> TaskInfo {
+        var resolved = id
+        if id.allSatisfy(\.isNumber) {
+            let result = try await todo("id_mappings/tasks/" + id, token:token)
+            guard let rows = result as? [[String:Any]], let match = rows.first(where:{
+                String(describing:$0["old_id"] ?? "") == id
+            }), let newID = match["new_id"] as? String else { throw FocusError.missing }
+            resolved = newID
+        }
+        guard resolved.range(of:"^[a-zA-Z0-9_-]+$", options:.regularExpression) != nil else { throw FocusError.invalid }
+        let result = try await todo("tasks/" + resolved, token:token)
+        guard let task = result as? [String:Any], let title = task["content"] as? String,
+              task["checked"] as? Bool != true, task["is_deleted"] as? Bool != true else { throw FocusError.missing }
+        let duration = task["duration"] as? [String:Any]
+        let minutes = duration?["unit"] as? String == "minute" ? duration?["amount"] as? Int : nil
+        return TaskInfo(id:resolved,title:title,seconds:max(1,min(999,minutes ?? 10))*60)
+    }
+
+    func close(_ task: TaskInfo, token: String, uuid: String) async throws {
+        let commands = [["type":"item_close","uuid":uuid,"args":["id":task.id]]] as [[String:Any]]
+        let json = try JSONSerialization.data(withJSONObject:commands)
+        let result = try await todo("sync", token:token, fields:[
+            "sync_token":"*", "resource_types":"[]", "commands":String(decoding:json,as:UTF8.self)
+        ])
+        guard let statuses = (result as? [String:Any])?["sync_status"] as? [String:Any],
+              statuses[uuid] as? String == "ok" else { throw FocusError.unconfirmed }
+    }
+}

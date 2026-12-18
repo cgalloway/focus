@@ -1,0 +1,66 @@
+import Foundation
+
+let sample = """
+{"revision":8,"state":{"v":1,"account":"a","ids":["focus:one","two","three"],"index":0,
+"focusTitles":{"focus:one":"Take the trash out"},"day":"2026-12-13",
+"parked":{"two":{"left":70,"initial":180,"base":180,"extra":0}},
+"timer":{"owner":"phone","end":1060000,"overtime":null,"left":null,"initial":600,
+"extra":0,"manual":false,"idle":false,"rest":false,"pendingBreak":null}}}
+"""
+let now = Date(timeIntervalSince1970:1000)
+let row = try JSONDecoder().decode(Row.self,from:Data(sample.utf8))
+var state = row.state
+try state.validate()
+precondition(state.timer.seconds(at:now) == 60)
+precondition(state.timer.seconds(at:now.addingTimeInterval(70)) == -10)
+let skip = try state.advancing(done:false,at:now,nextSeconds:600)
+precondition(skip.ids == ["two","three","focus:one"] && skip.index == 0)
+precondition(skip.parked["focus:one"]?.left == 60 && skip.timer.left == 70)
+precondition(skip.timer.end == nil && skip.timer.owner == nil)
+let done = try state.advancing(done:true,at:now,nextSeconds:600)
+precondition(done.ids == ["two","three"] && done.focusTitles?.isEmpty == true)
+state.index = 2
+let last = try state.advancing(done:false,at:now,nextSeconds:600)
+precondition(last.index == 0 && last.ids == state.ids)
+state.ids = ["focus:one"]
+state.index = 0
+precondition((try? state.advancing(done:false,at:now,nextSeconds:600)) == nil)
+let empty = try state.advancing(done:true,at:now,nextSeconds:600)
+precondition(empty.ids.isEmpty && empty.index == 0)
+state.claimUntil = 1010000
+precondition(state.locked(now) && !state.locked(now.addingTimeInterval(11)))
+state.timer.rest = true
+precondition((try? state.advancing(done:true,at:now,nextSeconds:600)) == nil)
+state.timer.rest = false
+state.timer.end = nil
+state.timer.overtime = 930000
+precondition(state.timer.seconds(at:now) == -70)
+state.index = 99
+precondition((try? state.validate()) == nil)
+print("Watch session checks passed")
+
+let paused = try row.state.changing(.pause, at: now)
+precondition(paused.timer.left == 60 && paused.timer.end == nil && paused.timer.owner == nil)
+let extended = try paused.changing(.extend, at: now)
+precondition(extended.timer.left == 360 && extended.timer.initial == 900 && extended.timer.extra == 300)
+let running = try extended.changing(.start, at: now)
+precondition(running.timer.end == 1360000 && running.timer.left == nil && running.timer.owner == "focus-native")
+precondition((try? running.changing(.start, at: now)) == nil)
+let longer = try running.changing(.extend, at: now.addingTimeInterval(10))
+precondition(longer.timer.end == 1660000 && longer.ids == running.ids)
+let late = now.addingTimeInterval(400)
+precondition((try? running.changing(.pause, at: late)) == nil)
+let restarted = try running.changing(.extend, at: late)
+precondition(restarted.timer.seconds(at: late) == 300)
+var blocked = running
+blocked.timer.rest = true
+precondition((try? blocked.changing(.extend, at: now)) == nil)
+blocked.timer.rest = false
+blocked.claimUntil = 1005000
+precondition((try? blocked.changing(.pause, at: now)) == nil)
+blocked.claimUntil = nil
+blocked.timer.overtime = 990000
+blocked.timer.end = nil
+let recovered = try blocked.changing(.extend, at: now)
+precondition(recovered.timer.overtime == nil && recovered.timer.end == 1300000)
+print("Remote control checks passed")

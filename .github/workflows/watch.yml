@@ -1,0 +1,24 @@
+name: Focus Watch
+on:
+  pull_request:
+    paths: ['watch/**', '.github/workflows/watch.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test timer and queue
+        working-directory: watch
+        run: |
+          swiftc FocusWatch/Session.swift FocusWatch/Service.swift Tests/main.swift -o "$RUNNER_TEMP/watch-tests"
+          "$RUNNER_TEMP/watch-tests"
+      - name: Build unsigned watch app
+        working-directory: watch
+        run: |
+          xcodebuild -project FocusWatch.xcodeproj -scheme FocusWatch \
+            -destination 'generic/platform=watchOS' -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO build
