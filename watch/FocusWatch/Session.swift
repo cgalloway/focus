@@ -180,3 +180,27 @@ enum AlertPlan: Equatable {
         return date > now ? .schedule(date) : .cancel
     }
 }
+
+// One reading keeps the time, progress and available action in step across devices.
+struct TimerReading {
+    let digits: String
+    let progress: Double
+    let status: String
+    let overtime: Bool
+    let action: TimerAction?
+
+    init(_ clock: ClockState, at date: Date) {
+        let seconds = clock.seconds(at: date)
+        overtime = !clock.rest && (seconds < 0 || clock.overtime != nil)
+        let value = clock.rest ? max(0, seconds) : seconds
+        digits = (overtime ? "+" : "") + String(format: "%02lld:%02lld",
+            Int64(value.magnitude / 60), Int64(value.magnitude % 60))
+        progress = min(1, max(0, Double(seconds) / Double(max(1, clock.initial))))
+        action = seconds > 0 ? clock.primaryAction : nil
+        if overtime { status = "Overtime" }
+        else if seconds <= 0 { status = "Time’s up" }
+        else if clock.rest { status = "Break" }
+        else if clock.end != nil { status = "Focusing" }
+        else { status = seconds == clock.initial ? "Ready" : "Paused" }
+    }
+}

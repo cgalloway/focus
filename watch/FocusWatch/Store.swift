@@ -93,6 +93,27 @@ final class Store: ObservableObject {
         } catch { failure(error) }
     }
 
+    // Verify before replacing a working token. A poll for the same revision
+    // must still resolve the title immediately after connecting.
+    func connectTodoist(_ token: String) async throws {
+        guard signedIn, !working else { throw FocusError.pending }
+        working = true
+        defer { working = false }
+        await readTask?.value
+        var saved = try await credentials()
+        let latest = try await service.load(saved)
+        guard let account = latest?.state.account else { throw FocusError.invalid }
+        try await service.checkAccount(account, token: token)
+        saved.todoist = token
+        try Vault.save(saved)
+        login = saved
+        verified = account
+        taskInfo = nil
+        synced = false
+        do { try await apply(latest, saved: saved) }
+        catch { failure(error) }
+    }
+
     func disconnect() async {
         guard !working else { return }
         working = true
@@ -321,6 +342,50 @@ final class TimerAlerts: ObservableObject {
             }
             return
         }
+    }
+}
+#endif
+
+#if canImport(SwiftUI)
+struct TodoistConnection: View {
+    @ObservedObject var store: Store
+    let connected: () -> Void
+    @State private var token = ""
+    @State private var error = ""
+    @State private var checking = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Show task names").font(.system(.headline, design: .serif))
+                Text("Use the API token from Todoist → Settings → Integrations → Developer. It stays in Keychain on this device.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                SecureField("Todoist API token", text: $token)
+                    #if os(iOS)
+                    .textFieldStyle(.roundedBorder).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    #endif
+                if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.orange) }
+                Button {
+                    checking = true
+                    error = ""
+                    Task {
+                        defer { checking = false }
+                        do {
+                            try await store.connectTodoist(token.trimmingCharacters(in: .whitespacesAndNewlines))
+                            token = ""
+                            connected()
+                        } catch {
+                            self.error = (error as? FocusError) == .todoist
+                                ? "Check the token and use the same Todoist account as Focus."
+                                : (error as? FocusError)?.rawValue ?? FocusError.network.rawValue
+                        }
+                    }
+                } label: {
+                    Text(checking ? "Checking…" : "Connect").frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent)
+                    .disabled(checking || store.working || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }.padding(.horizontal, 4)
+        }.navigationTitle("Todoist")
     }
 }
 #endif

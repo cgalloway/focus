@@ -16,7 +16,7 @@ struct FocusWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label(context.state.paused == nil ? "Focus" : "Paused", systemImage: "leaf.fill").foregroundStyle(.mint)
+                    Label(context.state.paused == nil ? "Focus" : "Paused", systemImage: "timer").foregroundStyle(Color.focusSage)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Countdown(state: context.state)
@@ -24,7 +24,7 @@ struct FocusWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(context.state.title).font(.headline).lineLimit(2).privacySensitive()
+                        Text(context.state.title).font(.system(.headline, design: .serif)).lineLimit(2).privacySensitive()
                         IslandControls(state: context.state)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -41,11 +41,11 @@ struct FocusWidget: Widget {
                 Countdown(state: context.state)
                     .font(.subheadline.weight(.semibold))
                     .multilineTextAlignment(.trailing)
-                    .foregroundStyle(.mint).frame(width: 51)
+                    .foregroundStyle(Color.focusSage).frame(width: 51)
             } minimal: {
-                Image(systemName: "leaf.fill").foregroundStyle(.mint)
+                Image(systemName: "timer").foregroundStyle(Color.focusSage)
             }
-            .keylineTint(.mint)
+            .keylineTint(.focusSage)
         }
     }
 }
@@ -66,6 +66,6 @@ struct IslandControls: View {
             Button(intent: RefreshFocusIntent()) {
                 Image(systemName: "arrow.clockwise")
             }.accessibilityLabel("Refresh timer")
-        }.buttonStyle(.bordered).tint(.mint)
+        }.buttonStyle(.bordered).tint(.focusSage)
     }
 }
