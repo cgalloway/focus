@@ -1,0 +1,59 @@
+name: FocusLive
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: "1.0"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  FocusLive:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - ../watch/FocusWatch/Session.swift
+      - ../watch/FocusWatch/Service.swift
+      - ../watch/FocusWatch/Store.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.carlgalloway.focus.live
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Focus Live
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.carlgalloway.focus.live.refresh]
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+    dependencies:
+      - target: FocusWidget
+        embed: true
+  FocusWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.carlgalloway.focus.live.widget
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_EXTENSION"
+        SKIP_INSTALL: YES
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Focus Timer
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+schemes:
+  FocusLive:
+    build:
+      targets:
+        FocusLive: all

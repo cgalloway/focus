@@ -1,0 +1,41 @@
+name: Focus iPhone
+on:
+  pull_request:
+    paths: ['iphone/**', 'watch/FocusWatch/*.swift', '.github/workflows/iphone.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check deadlines
+        run: |
+          swiftc watch/FocusWatch/Session.swift iphone/App/Deadline.swift iphone/Tests/main.swift -o "$RUNNER_TEMP/deadlines"
+          "$RUNNER_TEMP/deadlines"
+      - name: Generate project
+        working-directory: iphone
+        run: |
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          xcodegen generate
+      - name: Build iPhone app and Live Activity
+        working-directory: iphone
+        run: |
+          xcodebuild -project FocusLive.xcodeproj -scheme FocusLive -destination 'generic/platform=iOS' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+      - name: Verify both projects and shared sources
+        run: |
+          test -s iphone/FocusLive.xcodeproj/project.pbxproj
+          test -s watch/FocusWatch.xcodeproj/project.pbxproj
+          for source in Store Session Service FocusWatch; do
+            test -s "watch/FocusWatch/$source.swift"
+          done
+          test -s iphone/App/Info.plist
+          test -s iphone/Widget/Info.plist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FocusLive-source
+          path: |
+            iphone/
+            watch/

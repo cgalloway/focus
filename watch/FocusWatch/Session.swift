@@ -150,3 +150,33 @@ extension Session {
         return result
     }
 }
+
+// Reset on activation. Keep the short interval for running timers and recent
+// changes. A failed read never means the session was cleared.
+struct SyncCadence {
+    private var unchanged = 0
+    private var failures = 0
+
+    mutating func delay(changed: Bool, running: Bool, failed: Bool) -> Int {
+        if failed {
+            unchanged = 0
+            failures = min(failures + 1, 4)
+            return min(30, 5 << (failures - 1))
+        }
+        failures = 0
+        unchanged = changed || running ? 0 : min(unchanged + 1, 6)
+        return unchanged >= 6 ? 15 : 5
+    }
+}
+
+enum AlertPlan: Equatable {
+    case keep, cancel, schedule(Date)
+
+    static func decide(enabled: Bool, synced: Bool, timer: ClockState?, now: Date) -> AlertPlan {
+        guard enabled else { return .cancel }
+        guard synced else { return .keep }
+        guard let timer, timer.overtime == nil, let end = timer.end else { return .cancel }
+        let date = Date(timeIntervalSince1970: end / 1000)
+        return date > now ? .schedule(date) : .cancel
+    }
+}

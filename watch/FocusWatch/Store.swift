@@ -1,6 +1,7 @@
 import Foundation
 #if canImport(Security)
 import Security
+import UserNotifications
 import SwiftUI
 
 enum Vault {
@@ -42,7 +43,10 @@ final class Store: ObservableObject {
     private var verified: String?
     private var taskInfo: TaskInfo?
     private var taskRead = Date.distantPast
-    @Published private(set) var fetching = false
+    private var readTask: Task<Void, Never>?
+    var fetching: Bool { readTask != nil }
+    private(set) var synced = false
+    private var expired = false
     @Published private(set) var row: Row?
     @Published private(set) var title = ""
     @Published private(set) var message = ""
@@ -69,8 +73,10 @@ final class Store: ObservableObject {
     }
 
     private func failure(_ error: Error) {
-        fresh = false
-        message = (error as? FocusError)?.rawValue ?? FocusError.network.rawValue
+        synced = false
+        if fresh { fresh = false }
+        let reason = (error as? FocusError)?.rawValue ?? FocusError.network.rawValue
+        if message != reason { message = reason }
     }
 
     func signIn(email: String, password: String, token: String) async {
@@ -87,11 +93,15 @@ final class Store: ObservableObject {
         } catch { failure(error) }
     }
 
-    func disconnect() {
-        guard !fetching && !working else { return }
+    func disconnect() async {
+        guard !working else { return }
+        working = true
+        defer { working = false }
+        await readTask?.value
         do {
             try Vault.save(nil)
             login = nil
+            synced = false
             verified = nil
             row = nil
             taskInfo = nil
@@ -102,52 +112,122 @@ final class Store: ObservableObject {
         } catch { failure(error) }
     }
 
+    func restoreLogin() {
+        if login == nil, let saved = Vault.load() {
+            login = saved
+            signedIn = true
+        }
+    }
+
     func refresh() async {
-        guard signedIn && !working && !fetching else { return }
-        fetching = true
-        defer { fetching = false }
-        do { try await pull(try await credentials()) }
-        catch { failure(error) }
+        if let readTask { await readTask.value; return }
+        guard signedIn && !working else { return }
+        let read = Task { @MainActor in
+            defer { self.readTask = nil }
+            do { try await self.pull(try await self.credentials()) }
+            catch { self.failure(error) }
+        }
+        readTask = read
+        await read.value
+    }
+
+    func poll(afterRead: () async -> Void = {}) async {
+        restoreLogin()
+        var cadence = SyncCadence()
+        var revision: Int?
+        while !Task.isCancelled {
+            var seconds = 5
+            if signedIn {
+                await refresh()
+                guard !Task.isCancelled else { return }
+                await afterRead()
+                let now = Date()
+                let running = (row?.state.timer.end ?? 0) > now.timeIntervalSince1970 * 1000
+                seconds = cadence.delay(changed: revision != row?.revision,
+                                        running: running || row?.state.locked(now) == true,
+                                        failed: !synced)
+                revision = row?.revision
+            }
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+        }
+    }
+
+    func alertPlan(enabled: Bool) -> AlertPlan {
+        AlertPlan.decide(enabled: enabled && signedIn, synced: synced,
+                         timer: row?.state.current == nil ? nil : row?.state.timer, now: Date())
     }
 
     private func pull(_ saved: Login) async throws {
         let newRow = try await service.load(saved)
-        let previous = row?.state.current
+        try await apply(newRow, saved: saved)
+    }
+
+    private func apply(_ newRow: Row?, saved: Login) async throws {
+        let now = Date()
+        let isExpired = newRow?.state.timer.end.map { $0 <= now.timeIntervalSince1970 * 1000 } ?? false
+        let titleDue = taskInfo != nil && now.timeIntervalSince(taskRead) >= 60
+        let claimChanged = (message == FocusError.pending.rawValue) != (newRow?.state.locked(now) == true)
+        if synced, row?.revision == newRow?.revision, !claimChanged, expired == isExpired {
+            guard titleDue, let id = newRow?.state.current, let token = saved.todoist else { return }
+            let info = try await service.task(id, token: token)
+            taskInfo = info
+            taskRead = Date()
+            if title != info.title { title = info.title }
+            return
+        }
+        expired = isExpired
+        if row?.state.current != newRow?.state.current || row?.state.account != newRow?.state.account {
+            taskInfo = nil
+            if !title.isEmpty { title = "" }
+        }
+        // A confirmed empty session also cancels any alert left from a previous launch.
+        synced = false
         row = newRow
         fresh = false
-        if previous != row?.state.current || verified != row?.state.account {
-            taskInfo = nil
-            title = ""
+        guard let state = row?.state else {
+            synced = true
+            message = "Turn on Live Sync in Focus."
+            return
         }
-        guard let state = row?.state else { message = "Turn on Live Sync in Focus."; return }
-        guard let id = state.current else { message = "Session complete"; return }
+        guard let id = state.current else {
+            synced = true
+            message = "Session complete"
+            return
+        }
         if id.hasPrefix("focus:") {
             guard let name = state.focusTitles?[id] else { throw FocusError.invalid }
             title = name
         } else {
-            guard let token = saved.todoist else { title = "Todoist task"; message = Self.missingToken; return }
+            guard let token = saved.todoist else {
+                synced = true
+                title = "Todoist task"
+                message = Self.missingToken
+                return
+            }
             if verified != state.account {
                 try await service.checkAccount(state.account,token:token)
                 verified = state.account
             }
-            if taskInfo == nil || Date().timeIntervalSince(taskRead) > 60 {
+            if taskInfo == nil || titleDue {
                 taskInfo = try await service.task(id,token:token)
                 taskRead = Date()
             }
-            title = taskInfo?.title ?? ""
+            if let taskInfo, title != taskInfo.title { title = taskInfo.title }
         }
         message = state.locked(Date()) ? FocusError.pending.rawValue : ""
+        synced = true
         fresh = true
     }
 
     var canControl: Bool {
         guard let state = row?.state, state.current != nil, !state.timer.rest,
               state.watchCommand == nil, !state.locked(Date()) else { return false }
-        return !working && !fetching && (fresh || message == Self.missingToken)
+        return !working && (fresh || message == Self.missingToken)
     }
 
     func change(_ action: TimerAction, revision: Int) async {
-        guard canControl, let original = row, original.revision == revision else { return }
+        await readTask?.value
+        guard !Task.isCancelled, !fetching, canControl, let original = row, original.revision == revision else { return }
         working = true
         defer { working = false }
         do {
@@ -158,14 +238,11 @@ final class Store: ObservableObject {
     }
 
     func advance(done: Bool, revision: Int) async {
-        guard canAct, let original = row, original.revision == revision,
+        await readTask?.value
+        guard !Task.isCancelled, !fetching, canAct, let original = row, original.revision == revision,
               let id = original.state.current else { return }
         working = true
         defer { working = false }
-        // Wait for a foreground read already in progress. Never act on its
-        // replacement selection, even if the user tapped just before it landed.
-        while fetching { try? await Task.sleep(nanoseconds: 50_000_000) }
-        guard fresh, row?.revision == revision else { return }
         do {
             let saved = try await credentials()
             var seconds = 600
@@ -185,11 +262,65 @@ final class Store: ObservableObject {
                 try await service.close(taskInfo,token:token,uuid:uuid)
             }
             let updated = try base.state.advancing(done:done,at:Date(),nextSeconds:seconds)
-            _ = try await service.replace(base,with:updated,login:saved)
-            taskInfo = nil
-            row = nil
-            title = ""
-            try await pull(saved)
+            let confirmed = try await service.replace(base,with:updated,login:saved)
+            try await apply(confirmed, saved: saved)
         } catch { failure(error) }
     }
 }
+
+#if canImport(Security)
+@MainActor
+final class TimerAlerts: ObservableObject {
+    private let center = UNUserNotificationCenter.current()
+    private let identifier: String
+    private var desired: AlertPlan = .keep
+    private var draining = false
+    private var retryAfter = Date.distantPast
+    @Published private(set) var scheduled: Date?
+    @Published private(set) var message = ""
+
+    init(identifier: String) { self.identifier = identifier }
+
+    // Serialize notification writes. If a pause or extension arrives while
+    // authorization or add() is suspended, reconcile again before returning.
+    func apply(_ plan: AlertPlan) async {
+        guard plan != .keep else { return }
+        if plan == desired, message.isEmpty || Date() < retryAfter { return }
+        desired = plan
+        guard !draining else { return }
+        draining = true
+        defer { draining = false }
+        while true {
+            let target = desired
+            center.removePendingNotificationRequests(withIdentifiers: [identifier])
+            scheduled = nil
+            message = ""
+            guard case let .schedule(deadline) = target else { return }
+            do {
+                let allowed = try await center.requestAuthorization(options: [.alert, .sound])
+                guard target == desired else { continue }
+                guard allowed else {
+                    retryAfter = Date().addingTimeInterval(60)
+                    message = "Allow notifications in Settings."
+                    return
+                }
+                let remaining = deadline.timeIntervalSinceNow
+                guard remaining > 0 else { return }
+                let content = UNMutableNotificationContent()
+                content.title = "Time’s up"
+                content.body = "Your Focus timer has ended."
+                content.sound = .default
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, remaining), repeats: false)
+                try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+                guard target == desired else { continue }
+                scheduled = deadline
+            } catch {
+                guard target == desired else { continue }
+                retryAfter = Date().addingTimeInterval(15)
+                message = "Couldn’t schedule an alert. Try again."
+            }
+            return
+        }
+    }
+}
+#endif

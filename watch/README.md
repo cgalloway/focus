@@ -13,7 +13,7 @@ A standalone watchOS 11+ remote for Focus 3.1.1. Designed for the 46 mm Series 1
 
 ## Behavior
 
-The watch polls the authenticated session on activation and every five seconds while active. The countdown uses the shared end timestamp. Wrist-down refresh is controlled by watchOS. A GPS watch needs its paired phone or Wi-Fi for network operations. There is no always-on network connection, complication or guaranteed background polling.
+The watch checks on activation and every five seconds during active countdowns. After six unchanged idle checks it waits 15 seconds between reads. Failed reads back off up to 30 seconds. Refresh checks immediately. The countdown uses the shared end timestamp. Wrist-down refresh is controlled by watchOS. A GPS watch needs its paired phone or Wi-Fi for network operations. There is no always-on network connection, complication or guaranteed background polling.
 
 Skip puts the active task last and parks positive remaining time. Done removes a Focus-only task or asks Todoist to close the current occurrence before advancing. A saved timer is restored for the next task, otherwise the app uses a known Todoist duration or ten minutes. The next timer stays ready or paused. Tap the dial to start, pause or resume. Use the gear for +5 minutes and an optional local deadline alert. A change elsewhere can leave that alert out of date until you reopen Focus. Enable alerts on only one device to avoid duplicates. Native timers sync to the web and Mac as mirrored countdowns, without desktop history or web push scheduling. Watch completions do not post comments, update desktop history or trigger automatic breaks. Actions are disabled during breaks.
 
