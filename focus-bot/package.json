@@ -6,7 +6,7 @@
   "scripts": {
     "check": "tsc --noEmit",
     "dev": "agent-sdk dev",
-    "test": "node test/focus-sync-codec.test.js",
+    "test": "node test/focus-sync-codec.test.js && node --import tsx test/live.test.ts",
     "validate": "agent-sdk validate --dir ."
   },
   "dependencies": {

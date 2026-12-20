@@ -124,6 +124,7 @@ final class Store: ObservableObject {
             login = nil
             synced = false
             verified = nil
+            recentNames.removeAll()
             row = nil
             taskInfo = nil
             title = ""
@@ -183,6 +184,12 @@ final class Store: ObservableObject {
         try await apply(newRow, saved: saved)
     }
 
+    private var recentNames: [String:String] = [:]
+
+    func receiptTitle(_ entry: Receipt) -> String {
+        entry.focusTitle ?? recentNames[entry.id] ?? ("Todoist · " + String(entry.task.suffix(6)))
+    }
+
     private func apply(_ newRow: Row?, saved: Login) async throws {
         let now = Date()
         let isExpired = newRow?.state.timer.end.map { $0 <= now.timeIntervalSince1970 * 1000 } ?? false
@@ -197,6 +204,15 @@ final class Store: ObservableObject {
             return
         }
         expired = isExpired
+        let receipts = newRow?.state.recent ?? []
+        let retained = Set(receipts.map { $0.id })
+        recentNames = recentNames.filter { retained.contains($0.key) }
+        if let previous = row?.state, previous.account == newRow?.state.account, let info = taskInfo {
+            let known = Set((previous.recent ?? []).map { $0.id })
+            for entry in receipts where entry.task == previous.current && !known.contains(entry.id) {
+                recentNames[entry.id] = info.title
+            }
+        }
         if row?.state.current != newRow?.state.current || row?.state.account != newRow?.state.account {
             taskInfo = nil
             if !title.isEmpty { title = "" }
@@ -279,6 +295,7 @@ final class Store: ObservableObject {
     }
 
     func advance(done: Bool, revision: Int) async {
+        let actedAt = Date()
         await readTask?.value
         guard !Task.isCancelled, !fetching, canAct, let original = row, original.revision == revision,
               let id = original.state.current else { return }
@@ -302,7 +319,7 @@ final class Store: ObservableObject {
                 base = try await service.replace(original,with:claim,login:saved)
                 try await service.close(taskInfo,token:token,uuid:uuid)
             }
-            let updated = try base.state.advancing(done:done,at:Date(),nextSeconds:seconds)
+            let updated = try base.state.advancing(done:done,at:actedAt,nextSeconds:seconds)
             let confirmed = try await service.replace(base,with:updated,login:saved)
             try await apply(confirmed, saved: saved)
         } catch { failure(error) }

@@ -37,6 +37,8 @@ function loadHistory(userData) {
 function appendHistory(userData, record) {
   const current = loadHistory(userData);
   if (!record || typeof record !== 'object') return current;
+  if (record.completedAt && current.records.some(r =>
+    r.id === record.id && r.completedAt === record.completedAt)) return current;
   current.records.push(record);
   writeJson(historyPath(userData), { version: 1, records: current.records });
   return current;

@@ -8,9 +8,9 @@ export default defineTool({
   effect: "read",
   inputSchema: z.object({}),
   async execute() {
-    const { blob } = await readBlob();
+    const { store, blob } = await readBlob();
     const session = getSession(blob);
-    const tasks = await hydrateTasks(session.taskIds);
+    const tasks = await hydrateTasks(session.taskIds, store);
     const byId = new Map(tasks.map((t) => [String(t.id), t]));
     return {
       day: session.day,

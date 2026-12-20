@@ -98,15 +98,15 @@ struct WristView: View {
                                 .disabled(!store.canControl || reading.action == nil || phase != .active)
                                 .accessibilityLabel(reading.action == nil ? reading.status : clock.actionName)
                                 .accessibilityValue(reading.digits)
-                            let ends = row.state.projection(at: tick.date)
-                            if let finish = ends.values.max(),
-                               let id = row.state.current, let taskEnd = ends[id] {
-                                VStack(spacing: 1) {
-                                    Text("Task · \(taskEnd, style: .time)")
-                                    if row.state.ids.count > 1 { Text("Session · \(finish, style: .time)") }
-                                }.font(.caption2).foregroundStyle(.secondary)
+                                let ends = row.state.projection(at: tick.date)
+                                if let finish = ends.values.max(),
+                                   let id = row.state.current, let taskEnd = ends[id] {
+                                    VStack(spacing: 1) {
+                                        Text("Task · \(taskEnd, style: .time)")
+                                        if row.state.ids.count > 1 { Text("Session · \(finish, style: .time)") }
+                                    }.font(.caption2).foregroundStyle(.secondary)
+                                }
                             }
-                        }
                             if store.message != Store.missingToken {
                                 HStack(spacing: 6) {
                                     Button { Task { await store.advance(done: true, revision: row.revision) } } label: {
@@ -169,7 +169,7 @@ struct WristView: View {
                     NavigationLink("Recent History") {
                         List((store.row?.state.recent ?? []).reversed()) { receipt in
                             VStack(alignment: .leading) {
-                                Text(receipt.focusTitle ?? "Todoist task").privacySensitive()
+                                Text(store.receiptTitle(receipt)).privacySensitive()
                                 Text("\(receipt.actual / 60)m · \(receipt.completedAt.prefix(10))").font(.caption2)
                             }
                         }
@@ -200,7 +200,10 @@ struct WristView: View {
         }
         .task(id: phase) {
             guard phase == .active else { return }
+            var firstRead = true
             await store.poll {
+                if firstRead && faceDetails { updateFace() }
+                firstRead = false
                 await alerts.apply(store.alertPlan(enabled: wristAlerts))
             }
         }

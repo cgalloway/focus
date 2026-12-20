@@ -100,7 +100,7 @@ struct Companion: View {
                         } else {
                             ContentUnavailableView(store.message.isEmpty ? "Checking Focus…" : store.message,
                                 systemImage: store.message == "Session complete" ? "checkmark.circle" : "timer",
-                                description: Text("Add tasks in Focus on your Mac or phone, then pull down to refresh."))
+                                description: Text(store.row == nil ? "Set up Live Sync in Focus, then pull down to refresh." : "Tap Add tasks to build your session."))
                         }
                         if store.row?.state.current != nil && !store.message.isEmpty && store.message != Store.missingToken {
                             Text(store.message).foregroundStyle(.secondary)
@@ -234,7 +234,7 @@ struct Companion: View {
                     NavigationLink("Recent History") {
                         List((store.row?.state.recent ?? []).reversed()) { entry in
                             VStack(alignment: .leading) {
-                                Text(entry.focusTitle ?? "Todoist · " + entry.task.suffix(6)).privacySensitive()
+                                Text(store.receiptTitle(entry)).privacySensitive()
                                 Text("\(entry.actual / 60)m · \(entry.completedAt.prefix(10))").foregroundStyle(.secondary)
                             }
                         }.navigationTitle("Recent History")

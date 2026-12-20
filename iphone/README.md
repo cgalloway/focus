@@ -1,6 +1,8 @@
 # Focus Live for iPhone
 
-This iOS 17+ companion controls the existing Focus Live Sync session. Keep Focus for queue setup and reports. No push server or new database tables are required.
+Focus Live requires iOS 17+ and an existing Live Sync session. Tap **Add tasks** or **Manage tasks**, choose Todoist tasks by date or search, or add a Focus-only task. Swipe to remove, tap Edit to reorder, then Save. A changed session requires reopening the editor. Connect Todoist in Settings to browse your account. No new database tables are required.
+
+Task and session end times are estimates assuming immediate work. Settings → Recent History shows up to 100 synced completions. Use Focus 3.2 on Mac or web for the durable local archive.
 
 ## Install from the source archive
 

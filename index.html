@@ -806,7 +806,7 @@
                 <!-- Bumped with every release, in lockstep with sw.js's
                      CACHE_VERSION, so this always names the build actually
                      running on this device. -->
-                <div class="app-version">Focus 3.1.4 · Your space for meaningful work</div>
+                <div class="app-version">Focus 3.2.0 · Your space for meaningful work</div>
                 <div class="app-update" id="appUpdate" hidden>
                     <span id="appUpdateStatus" role="status"></span>
                     <button type="button" class="session-action-btn" id="checkUpdateBtn">Check for updates</button>
@@ -3448,6 +3448,8 @@
             if (_completing || index < 0 || index >= tasks.length) return;
             const task = tasks[index], id = String(task.id);
             const startedFocused = currentTask() && String(currentTask().id) === id;
+            const sharedProgress = window.liveFocus?.following && startedFocused && !isOnBreak
+                ? initialTimerSeconds - timerSeconds + (inOvertime ? overtimeSeconds : 0) : 0;
             const wasRunning = startedFocused && timerRunning && !isOnBreak;
             const outcome = goalOutcome(task);
             _completing = true;
@@ -3467,6 +3469,12 @@
                 flushElapsed();
             }
             const actual = localActualFor(id);
+            if (sharedProgress > actual.seconds) {
+                // A mirror has no local elapsed window. Use progress on the shared
+                // clock as a floor without double counting the timer owner.
+                actual.seconds = sharedProgress;
+                actual.minutes = Math.round(actual.seconds / 60);
+            }
             const plan = History
                 ? History.plannedFor(task, goalFor(task))
                 : { minutes: goalActive(task) ? goalFor(task).minutes : null, source: goalActive(task) ? 'focus' : null };
@@ -3506,7 +3514,10 @@
             // Only remote failures above can keep a task pending. A local UI or
             // statistics failure after this point must never restore a closed task.
             _completionTask = null;
-            if (historyRecord) saveFocusHistoryRecord(historyRecord);
+            if (historyRecord) {
+                window.liveFocus?.completed(historyRecord,task,actual.seconds);
+                saveFocusHistoryRecord(historyRecord);
+            }
             try {
             if (!task.focusOnly) {
                 const revision = ++_completionRevision;
@@ -3559,6 +3570,7 @@
                 else {
                     const raw = JSON.parse(localStorage.getItem('focus_history_v1') || '{"records":[]}');
                     const records = Array.isArray(raw.records) ? raw.records : [];
+                    if (records.some(r => r.id === record.id && r.completedAt === record.completedAt)) return;
                     records.push(record);
                     localStorage.setItem('focus_history_v1', JSON.stringify({ version: 1, records }));
                 }

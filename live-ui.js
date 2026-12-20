@@ -13,11 +13,49 @@
     $('liveStatus').textContent = text;
     window.refreshWorkspace?.();
   }
+  // Retain a bounded transfer window. Local History is the durable archive.
+  let recent = [];
+  function completed(record, task, seconds) {
+    if (!live || account !== currentUserId) return;
+    const receipt = {task:record.id, completedAt:record.completedAt,
+      actual:Math.max(0,Math.round(seconds)), planned:record.plannedMinutes == null ? null : record.plannedMinutes*60,
+      sittings:record.sittings};
+    if (task.focusOnly) receipt.focusTitle = task.content.slice(0,300);
+    recent = [...recent,receipt].slice(-100);
+  }
+
+  async function importHistory(receipts, valid) {
+    if (!receipts.length || !History) return;
+    const local = await loadFocusHistoryRecords();
+    const seen = new Set(local.map(r => r.id+'|'+r.completedAt));
+    for (const r of receipts) {
+      if (!valid() || account !== currentUserId) return;
+      const key = r.task+'|'+r.completedAt;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const task = tasks.find(t => String(t.id) === r.task) || itemsById[r.task] ||
+        {id:r.task,content:r.focusTitle || 'Todoist · '+r.task.slice(-6),focusOnly:r.task.startsWith('focus:')};
+      const record = History.buildCompletionRecord({
+        task, projectName:task.focusOnly ? 'Focus only' : projects[task.project_id]?.name || 'Todoist',
+        actualSeconds:r.actual, plannedMinutes:r.planned == null ? null : r.planned/60,
+        plannedSource:goalFor(task) ? 'focus' : 'todoist',
+        completedAt:r.completedAt,sittings:r.sittings
+      });
+      await saveFocusHistoryRecord(record);
+    }
+  }
   function read() {
     const running = timerRunning || inOvertime;
     return {
       v:1, account, ids:tasks.map(t => String(t.id)), index:currentIndex,
       focusTitles:Object.fromEntries(tasks.filter(t => t.focusOnly).map(t => [t.id,t.content])),
+      recent,
+      estimates:Object.fromEntries(tasks.map(t => [t.id,FocusWorkspaceCore.estimate(t,taskGoals)*60])),
+      plans:Object.fromEntries(tasks.flatMap(t => {
+        const minutes = History?.plannedFor(t,goalFor(t)).minutes;
+        return minutes == null ? [] : [[t.id,Math.round(minutes*60)]];
+      })),
+      breaks:pomodoroEnabled ? {completed:pomodoroCount,short:SHORT_BREAK,long:LONG_BREAK} : null,
       day:sessionDay || localDateKey(), parked:taskTimeLeft,
       timer:{
         owner:running ? owner || device() : null,
@@ -66,6 +104,10 @@
     let t = state.timer;
     if (state.v !== 1 || !Array.isArray(ids) || !Number.isInteger(index) ||
         index < 0 || index >= Math.max(ids.length,1) || !Number.isFinite(t?.initial)) return false;
+    const receipts = Array.isArray(state.recent) ? state.recent.slice(-100).filter(r =>
+      typeof r?.task === 'string' && typeof r.completedAt === 'string' &&
+      Number.isInteger(r.actual) && r.actual >= 0 && Number.isFinite(Date.parse(r.completedAt))) : [];
+    await importHistory(receipts,valid);
     const resolve = id => {
       if (!String(id).startsWith('focus:')) return itemsById[id];
       const title = state.focusTitles?.[id];
@@ -95,6 +137,12 @@
         }
         timerRunning = inOvertime = false;
       }
+      const known = new Set(recent.map(r => r.task+'|'+r.completedAt));
+      const removed = new Set(tasks.map(t => String(t.id)).filter(id => !ids.includes(id)));
+      for (const r of receipts) {
+        if (removed.has(r.task) && !known.has(r.task+'|'+r.completedAt)) clearTaskTracking(r.task);
+      }
+      recent = receipts;
       tasks = next;
       currentIndex = nextIndex;
       if (pruned && selected < 0 && !t.rest) {
@@ -175,6 +223,7 @@
     localStorage.removeItem(enabled);
     live?.close();
     live = null;
+    recent = [];
     if (following()) {
       clearInterval(timerInterval);
       clearInterval(overtimeInterval);
@@ -207,7 +256,7 @@
     get active() { return !!localStorage.getItem(enabled); },
     get following() { return following(); },
     takeControl() { owner = null; },
-    changed, connect, disconnect, refresh, claim:id => live?.claim(id) ?? false
+    completed, changed, connect, disconnect, refresh, claim:id => live?.claim(id) ?? false
   };
   window.addEventListener('online',refresh);
   window.addEventListener('focus',refresh);
