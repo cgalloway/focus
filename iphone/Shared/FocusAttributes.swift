@@ -29,17 +29,21 @@ struct TimerCard: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
-                Label("Focus", systemImage: "leaf.fill").font(.caption.bold()).foregroundStyle(.mint)
-                Text(state.title).font(.headline).lineLimit(2).privacySensitive()
+                Label("Focus", systemImage: "timer").font(.caption.bold()).foregroundStyle(Color.focusSage)
+                Text(state.title).font(.system(.headline, design: .serif).weight(.semibold)).lineLimit(2).privacySensitive()
                 Group {
                     if state.paused != nil { Text("Paused") }
                     else { Text("Ends \(state.deadline, style: .time)") }
                 }.font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Countdown(state: state).font(.title.bold()).foregroundStyle(.mint)
+            Countdown(state: state).font(.title.bold()).foregroundStyle(Color.focusSage)
                 .multilineTextAlignment(.trailing).frame(width: 104)
         }
         .foregroundStyle(.white)
     }
+}
+
+extension Color {
+    static let focusSage = Color(red: 0.64, green: 0.89, blue: 0.74)
 }

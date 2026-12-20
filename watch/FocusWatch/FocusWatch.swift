@@ -18,7 +18,9 @@ struct WristView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var token = ""
-    private let mint = Color(red:0.53,green:0.94,blue:0.69)
+    @State private var linking = false
+    @State private var fullTitle = false
+    private let mint = Color(red: 0.64, green: 0.89, blue: 0.74)
 
     var body: some View {
         NavigationStack {
@@ -26,7 +28,9 @@ struct WristView: View {
                 if !store.signedIn {
                     ScrollView {
                         VStack(spacing:8) {
-                            Text("Live Sync").font(.headline)
+                            Image(systemName: "timer").foregroundStyle(mint).font(.title2)
+                            Text("Live Sync").font(.system(.title3, design: .serif))
+                            Text("Add a Todoist token to see task names.").font(.caption2).foregroundStyle(.secondary)
                             TextField("Focus email",text:$email)
                                 .textContentType(.emailAddress)
                             SecureField("Password",text:$password)
@@ -43,44 +47,79 @@ struct WristView: View {
                         }
                     }
                 } else if let row = store.row, row.state.current != nil, !store.title.isEmpty {
-                    GeometryReader { geo in
-                        VStack(spacing:3) {
-                            Text(row.state.timer.rest ? "Break" : store.title)
-                                .font(.system(size:19,weight:.semibold,design:.rounded))
-                                .lineLimit(2).minimumScaleFactor(0.68).multilineTextAlignment(.center)
-                                .frame(maxWidth:.infinity)
-                            Button {
-                                if let action = row.state.timer.primaryAction {
-                                    Task { await store.change(action, revision:row.revision) }
-                                }
-                            } label: {
-                                TimelineView(.periodic(from:.now,by:1)) { context in
-                                    Dial(clock:row.state.timer,date:context.date,tint:mint)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .frame(maxHeight:geo.size.height * 0.43)
-                            .disabled(!store.canControl || row.state.timer.primaryAction == nil || phase != .active)
-                            .accessibilityLabel(row.state.timer.actionName)
-                            if store.message.isEmpty {
-                                Text(store.working ? "Saving…" : "Task \(row.state.index+1) of \(row.state.ids.count)")
-                                    .foregroundStyle(.secondary).font(.caption2)
+                    ScrollView {
+                        VStack(spacing: 7) {
+                            if store.message == Store.missingToken {
+                                Button("Connect Todoist") { linking = true }
+                                    .font(.headline).tint(mint)
                             } else {
+                                Button { fullTitle = true } label: {
+                                    Text(store.title)
+                                        .font(.system(.headline, design: .serif))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(2).minimumScaleFactor(0.82)
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity)
+                                        .privacySensitive()
+                                }.buttonStyle(.plain).accessibilityHint("Read full task name")
+                            }
+                            TimelineView(.periodic(from: .now, by: 1)) { tick in
+                                let clock = row.state.timer
+                                let reading = TimerReading(clock, at: tick.date)
+                                let accent = reading.overtime ? Color.orange : mint
+                                Button {
+                                    if let action = reading.action {
+                                        Task { await store.change(action, revision: row.revision) }
+                                    }
+                                } label: {
+                                    HStack(spacing: 9) {
+                                        ZStack {
+                                            Circle().stroke(accent.opacity(0.18), lineWidth: 3)
+                                            Circle().trim(from: 0, to: CGFloat(reading.progress))
+                                                .stroke(accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                                .rotationEffect(.degrees(-90))
+                                            Image(systemName: reading.action == nil ? "clock" : reading.action == .pause ? "pause.fill" : "play.fill")
+                                                .font(.system(size: 14, weight: .bold))
+                                        }.frame(width: 36, height: 36)
+                                        VStack(alignment: .leading, spacing: 0) {
+                                            Text(reading.digits)
+                                                .font(.system(size: 29, weight: .semibold, design: .rounded))
+                                                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+                                            Text(reading.action == nil ? reading.status : clock.actionName)
+                                                .font(.caption2.bold()).lineLimit(1)
+                                        }
+                                    }.foregroundStyle(accent)
+                                        .frame(maxWidth: .infinity, minHeight: 58)
+                                        .background(accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 19))
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(!store.canControl || reading.action == nil || phase != .active)
+                                .accessibilityLabel(reading.action == nil ? reading.status : clock.actionName)
+                                .accessibilityValue(reading.digits)
+                            }
+                            if store.message != Store.missingToken {
+                                HStack(spacing: 6) {
+                                    Button { Task { await store.advance(done: true, revision: row.revision) } } label: {
+                                        Label("Done", systemImage: "checkmark")
+                                    }.tint(mint)
+                                    Button { Task { await store.advance(done: false, revision: row.revision) } } label: {
+                                        Label("Skip", systemImage: "forward.end.fill")
+                                    }.disabled(row.state.ids.count < 2)
+                                }
+                                .labelStyle(.titleAndIcon).font(.system(size: 14, weight: .semibold))
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                                .buttonStyle(.bordered).controlSize(.small)
+                                .disabled(!store.canAct || phase != .active)
+                            }
+                            if store.message == Store.missingToken {
+                                Text("Connect to see task names and finish tasks.").font(.caption2).foregroundStyle(.secondary)
+                            } else if !store.message.isEmpty {
                                 Text(store.message).font(.caption2).foregroundStyle(.orange)
-                                    .lineLimit(2).minimumScaleFactor(0.75)
+                            } else {
+                                Text(store.working ? "Saving…" : "Task \(row.state.index + 1) of \(row.state.ids.count)")
+                                    .font(.caption2).foregroundStyle(.secondary)
                             }
-                            HStack(spacing:6) {
-                                Button { Task { await store.advance(done:true,revision:row.revision) } } label: {
-                                    Label("Done",systemImage:"checkmark")
-                                }.tint(.green)
-                                Button { Task { await store.advance(done:false,revision:row.revision) } } label: {
-                                    Label("Skip",systemImage:"forward.end.fill")
-                                }.disabled(row.state.ids.count < 2)
-                            }
-                            .labelStyle(.titleAndIcon).font(.system(size:14,weight:.semibold))
-                            .buttonStyle(.bordered).controlSize(.small)
-                            .disabled(!store.canAct || phase != .active)
-                        }.frame(width:geo.size.width,height:geo.size.height)
+                        }.multilineTextAlignment(.center).padding(.horizontal, 2)
                     }
                 } else {
                     VStack {
@@ -99,7 +138,14 @@ struct WristView: View {
                     }
                 }
             }
+            .sheet(isPresented: $fullTitle) {
+                ScrollView { Text(store.title).font(.system(.body, design: .serif)).privacySensitive() }
+            }
+            .sheet(isPresented: $linking) {
+                NavigationStack { TodoistConnection(store: store) { linking = false } }
+            }
             .sheet(isPresented:$settings) {
+                NavigationStack {
                 ScrollView {
                     if let row = store.row, row.state.current != nil {
                         Button("+5 minutes") {
@@ -109,7 +155,9 @@ struct WristView: View {
                     }
                     Toggle("Timer alert", isOn: $wristAlerts)
                     Text(alerts.message.isEmpty ? "Uses the last timer seen on this watch." : alerts.message).font(.caption2)
-                    Text(store.hasToken ? "Todoist token saved" : "For Todoist tasks, sign in again with your token.").font(.caption)
+                    NavigationLink(store.hasToken ? "Update Todoist" : "Connect Todoist") {
+                        TodoistConnection(store: store) { settings = false }
+                    }
                     Button("Refresh") { settings = false; Task { await store.refresh() } }
                     Button("Sign out",role:.destructive) {
                         Task {
@@ -118,6 +166,7 @@ struct WristView: View {
                             settings = false
                         }
                     }.disabled(store.working)
+                }.navigationTitle("Settings")
                 }
             }
         }
@@ -130,31 +179,5 @@ struct WristView: View {
                 await alerts.apply(store.alertPlan(enabled: wristAlerts))
             }
         }
-    }
-}
-
-struct Dial: View {
-    let clock: ClockState
-    let date: Date
-    let tint: Color
-    var body: some View {
-        let seconds = clock.seconds(at:date)
-        let over = !clock.rest && (seconds < 0 || clock.overtime != nil)
-        let value = clock.rest ? max(0,seconds) : abs(seconds)
-        let progress = min(1,max(0,Double(seconds)/Double(max(1,clock.initial))))
-        ZStack {
-            Circle().stroke(.white.opacity(0.15),lineWidth:4)
-            Circle().trim(from:0,to:over ? 1 : CGFloat(progress))
-                .stroke(over ? .red : tint,style:StrokeStyle(lineWidth:4,lineCap:.round))
-                .rotationEffect(.degrees(-90))
-            VStack(spacing:0) {
-                Text((over ? "+" : "") + String(format:"%02d:%02d",value/60,value%60))
-                    .monospacedDigit().font(.system(size:21,weight:.bold,design:.rounded))
-                    .foregroundStyle(over ? .red : tint).lineLimit(1).minimumScaleFactor(0.5)
-                if !clock.rest && !over {
-                    Text(clock.actionName).font(.system(size:10))
-                }
-            }.padding(.horizontal,6)
-        }.aspectRatio(1,contentMode:.fit).padding(3)
     }
 }
