@@ -258,6 +258,26 @@ final class Store: ObservableObject {
         } catch { failure(error) }
     }
 
+    func choices() async throws -> [Choice] {
+        await readTask?.value
+        guard !working, let account = row?.state.account, let token = login?.todoist else { throw FocusError.todoist }
+        return try await service.choices(account: account, token: token)
+    }
+
+    func edit(revision: Int, ids: [String], names: [String:String], durations: [String:Int]) async throws {
+        await readTask?.value
+        guard !working, !fetching, synced, let original = row, original.revision == revision
+        else { throw FocusError.changed }
+        working = true
+        defer { working = false }
+        var state = original.state
+        try state.editQueue(ids, names: names, durations: durations)
+        let saved = try await credentials()
+        let updated = try await service.replace(original, with: state, login: saved)
+        do { try await apply(updated, saved: saved) }
+        catch { failure(error) }
+    }
+
     func advance(done: Bool, revision: Int) async {
         await readTask?.value
         guard !Task.isCancelled, !fetching, canAct, let original = row, original.revision == revision,
@@ -266,8 +286,8 @@ final class Store: ObservableObject {
         defer { working = false }
         do {
             let saved = try await credentials()
-            var seconds = 600
-            if let next = original.state.next, !next.hasPrefix("focus:"),
+            var seconds = original.state.next.map(original.state.duration) ?? 600
+            if let next = original.state.next, original.state.estimates?[next] == nil, !next.hasPrefix("focus:"),
                let token = saved.todoist, verified == original.state.account {
                 seconds = (try? await service.task(next,token:token))?.seconds ?? 600
             }
