@@ -56,23 +56,30 @@ struct LaunchView: View {
                     }
                 }
             } else {
-            switch family {
-            case .accessoryInline:
-                Label("Focus", systemImage: "timer")
-            case .accessoryCorner:
-                Image(systemName: "timer").widgetCurvesContent().widgetLabel("Focus")
-            case .accessoryRectangular:
-                HStack {
-                    mark.frame(width: 36, height: 36)
-                    Text("Focus").font(.system(.title3, design: .serif).weight(.semibold))
-                }
-            default:
-                mark
-            }
+                launcher
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Open Focus")
             }
         }
         .containerBackground(for: .widget) { Color.clear }
         .privacySensitive()
+        .accessibilityHint("Opens Focus")
+    }
+
+    @ViewBuilder private var launcher: some View {
+        switch family {
+        case .accessoryInline:
+            Label("Focus", systemImage: "timer")
+        case .accessoryCorner:
+            Image(systemName: "timer").widgetCurvesContent().widgetLabel("Focus")
+        case .accessoryRectangular:
+            HStack {
+                mark.frame(width: 36, height: 36)
+                Text("Focus").font(.system(.title3, design: .serif).weight(.semibold))
+            }
+        default:
+            mark
+        }
     }
 
     private var mark: some View {
