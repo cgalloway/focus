@@ -14,6 +14,14 @@ enum FocusError: String, LocalizedError {
     var errorDescription: String? { rawValue }
 }
 
+// ISO8601DateFormatter accepts at most milliseconds. Todoist sends microseconds.
+enum Timestamp {
+    static func date(_ raw: String) -> Date? {
+        let whole = raw.replacingOccurrences(of: "\\.[0-9]+", with: "", options: .regularExpression)
+        return ISO8601DateFormatter().date(from: whole)
+    }
+}
+
 struct Parked: Codable {
     var left: Int
     var initial: Int
@@ -222,6 +230,15 @@ struct Receipt: Codable, Identifiable {
     let sittings: Int
     let focusTitle: String?
     var id: String { task + "|" + completedAt }
+
+    // Match the rounding and local time shown in Mac and web History.
+    func summary(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        let minutes = (max(0, actual) + 30) / 60
+        guard let date = Timestamp.date(completedAt) else { return "\(minutes)m" }
+        var style = Date.FormatStyle(locale: locale, timeZone: timeZone)
+        style = style.month(.abbreviated).day().hour().minute()
+        return "\(minutes)m · \(date.formatted(style))"
+    }
 }
 
 struct BreakPlan: Codable {
@@ -273,6 +290,7 @@ extension Session {
     mutating func editQueue(_ order: [String], names: [String: String], durations: [String: Int]) throws {
         guard editable, Set(order).count == order.count else { throw FocusError.changed }
         let old = current
+        let upcoming = ids.indices.map { ids[(index + $0) % ids.count] }
         let keep = Set(order)
         for id in order where id.hasPrefix("focus:") {
             guard let name = names[id] ?? focusTitles?[id],
@@ -286,10 +304,62 @@ extension Session {
         if let old, let position = ids.firstIndex(of: old) {
             index = position
         } else {
-            if index >= ids.count { index = 0 }
+            // Continue with the task that followed the removed one.
+            index = upcoming.lazy.compactMap { order.firstIndex(of: $0) }.first ?? 0
             let saved = current.flatMap { parked.removeValue(forKey: $0) }
             let base = current.map(duration) ?? 600
             timer = ClockState(left: saved?.left ?? base, initial: saved?.initial ?? base, extra: saved?.extra ?? 0)
         }
+    }
+}
+
+// Unsaved edits to the queue, kept while other devices keep changing the session.
+struct QueueDraft {
+    private(set) var base: [String]
+    var order: [String]
+    private(set) var conflict: [String]?
+
+    init(_ ids: [String]) {
+        base = ids
+        order = ids
+    }
+
+    var changed: Bool { order != base }
+
+    // Completed, removed and added tasks always merge. Only two different
+    // orderings need a decision.
+    mutating func rebase(onto latest: [String]) {
+        guard latest != base else { conflict = nil; return }
+        let mine = Set(order), theirs = Set(latest), before = Set(base)
+        let added = order.filter { !before.contains($0) }
+        let reordered = order != base.filter { mine.contains($0) } + added
+        let moved = latest.filter { before.contains($0) } != base.filter { theirs.contains($0) }
+        if reordered && moved && order != latest {
+            conflict = latest
+            return
+        }
+        conflict = nil
+        if reordered { keepOrder(over: latest) }
+        else {
+            order = latest.filter { mine.contains($0) || !before.contains($0) } + added.filter { !theirs.contains($0) }
+            base = latest
+        }
+    }
+
+    mutating func resolve(keepingMine: Bool) {
+        guard let latest = conflict else { return }
+        conflict = nil
+        if keepingMine { keepOrder(over: latest) }
+        else {
+            order = latest
+            base = latest
+        }
+    }
+
+    private mutating func keepOrder(over latest: [String]) {
+        let mine = Set(order), theirs = Set(latest), before = Set(base)
+        order = order.filter { theirs.contains($0) || !before.contains($0) }
+            + latest.filter { !mine.contains($0) && !before.contains($0) }
+        base = latest
     }
 }
