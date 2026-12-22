@@ -5,6 +5,7 @@
  * Session is last-write-wins on `at`. This bot always stamps
  * by = "grok-bot" so devices treat the update as remote and apply it.
  */
+import { readLive } from "./live.js";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { listAll, todoist, type TodoistTask } from "./todoist.js";
 
@@ -35,6 +36,7 @@ export type FocusBlob = {
 export type FocusStore = {
   projectId: string;
   taskId: string;
+  live?: NonNullable<Awaited<ReturnType<typeof readLive>>>;
 };
 
 function todayKey(d = new Date()): string {
@@ -117,6 +119,13 @@ export async function ensureStore(): Promise<FocusStore> {
 }
 
 export async function readBlob(): Promise<{ store: FocusStore; blob: FocusBlob }> {
+  const live = await readLive();
+  if (live) {
+    const {ids,index,day} = live.state;
+    const blob = emptyBlob();
+    blob.session = {taskIds:ids,currentIndex:index,day,at:0,by:"Live Sync"};
+    return {store:{projectId:"",taskId:"",live},blob};
+  }
   const store = await ensureStore();
   const task = await todoist<TodoistTask>(`/tasks/${store.taskId}`);
   const blob = decodeBlob(task.description);
@@ -129,6 +138,7 @@ export async function readBlob(): Promise<{ store: FocusStore; blob: FocusBlob }
 }
 
 export async function writeBlob(store: FocusStore, blob: FocusBlob): Promise<void> {
+  if (store.live) return store.live.save(getSession(blob));
   // Touch this bot's device row so Focus's device list shows activity.
   const step = 5 * 60_000;
   blob.devices = blob.devices || {};
@@ -182,9 +192,13 @@ export function setSession(
   return blob;
 }
 
-export async function hydrateTasks(ids: string[]): Promise<TodoistTask[]> {
+export async function hydrateTasks(ids: string[], store?: FocusStore): Promise<TodoistTask[]> {
   const out: TodoistTask[] = [];
   for (const id of ids) {
+    if (id.startsWith("focus:")) {
+      out.push({id,content:store?.live?.state.focusTitles?.[id] ?? "Focus task"});
+      continue;
+    }
     try {
       const t = await todoist<TodoistTask>(`/tasks/${id}`);
       out.push(t);

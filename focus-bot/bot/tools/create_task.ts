@@ -38,6 +38,7 @@ export default defineTool({
   }),
   dryRunResult: { ok: true, dryRun: true },
   async execute({ content, description, due_string, priority, labels, addToSession, focus }) {
+    const target = addToSession !== false ? await readBlob() : null;
     const task = await todoistCreate({
       content,
       description,
@@ -52,14 +53,18 @@ export default defineTool({
       return { ok: true, task: { id, content: task.content }, addedToSession: false };
     }
 
-    const { store, blob } = await readBlob();
+    const { store, blob } = target!;
     const session = getSession(blob);
     const ids = session.taskIds.slice();
     if (!ids.includes(id)) ids.push(id);
     setSession(blob, ids, {
       currentIndex: focus ? ids.indexOf(id) : session.currentIndex,
     });
-    await writeBlob(store, blob);
+    try { await writeBlob(store, blob); }
+    catch {
+      return {ok:false,created:true,task:{id,content:task.content},
+        error:"Task created. Check list_session and add this ID if missing. Do not create it again."};
+    }
 
     return {
       ok: true,

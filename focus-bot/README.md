@@ -2,7 +2,7 @@
 
 Grok Agent SDK bot that can **list, create, edit, and queue Todoist tasks into Carl's live Focus session**.
 
-Focus (Mac/iPhone) syncs its session through the Todoist project **Focus Sync**. This bot writes that same store as device `grok-bot`, so an open Focus app picks up changes within a few seconds — no Focus rebuild.
+For Live Sync, first sign in to Focus and verify the session. Configure both private deployment secrets below using that same Focus login. The bot checks the Todoist account and session revision before writing. If both Focus secrets are absent the legacy Todoist Focus Sync store is used. Incomplete credentials or conflicts stop the operation. List the session again before retrying.
 
 ## Use it from the Grok app (Mac / iPhone)
 
@@ -49,9 +49,11 @@ npx @grok/agent-sdk serve --dir . --allow-anonymous
 
 ## Deploy
 
-Needs Cursor / Grok Build hosting plus secret `TODOIST_API_TOKEN` and egress to `api.todoist.com` (declared in `bot/agent.ts`).
+Use private Grok Build hosting. Restrict access to the connector. Set secrets through the secure prompts and redeploy after configuration. Keep credentials out of chat, source files and shell arguments.
 
 ```bash
 npx @grok/agent-sdk deploy --dir . --path focus-bot --slug focus-bot
 npx @grok/agent-sdk secret set focus-bot TODOIST_API_TOKEN
+npx @grok/agent-sdk secret set focus-bot FOCUS_LIVE_EMAIL
+npx @grok/agent-sdk secret set focus-bot FOCUS_LIVE_PASSWORD
 ```

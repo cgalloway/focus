@@ -12,7 +12,7 @@ export default defineAgent({
     ],
   },
   hosting: {
-    egressDomains: ["api.todoist.com"],
-    secretNames: ["TODOIST_API_TOKEN"],
+    egressDomains: ["api.todoist.com", "mjavqbfzscoaettdeoei.supabase.co"],
+    secretNames: ["TODOIST_API_TOKEN", "FOCUS_LIVE_EMAIL", "FOCUS_LIVE_PASSWORD"],
   },
 });

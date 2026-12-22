@@ -53,6 +53,10 @@ struct Session: Codable {
     var timer: ClockState
     var claimUntil: Double?
     var watchCommand: String?
+    var recent: [Receipt]?
+    var estimates: [String: Int]?
+    var plans: [String: Int]?
+    var breaks: BreakPlan?
 
     var current: String? { ids.indices.contains(index) ? ids[index] : nil }
     var next: String? { ids.count > 1 ? ids[(index + 1) % ids.count] : nil }
@@ -71,9 +75,12 @@ struct Session: Codable {
         var result = self
         result.claimUntil = nil
         result.watchCommand = nil
+        if done { result.recordCompletion(at: now) }
         result.ids.remove(at: index)
         result.parked[id] = nil
         if done {
+            result.estimates?[id] = nil
+            result.plans?[id] = nil
             result.focusTitles?[id] = nil
         } else {
             result.ids.append(id)
@@ -202,5 +209,87 @@ struct TimerReading {
         else if clock.rest { status = "Break" }
         else if clock.end != nil { status = "Focusing" }
         else { status = seconds == clock.initial ? "Ready" : "Paused" }
+    }
+}
+
+// Recent completion receipts travel atomically with the queue. Never copy
+// Todoist text or credentials into the session row.
+struct Receipt: Codable, Identifiable {
+    let task: String
+    let completedAt: String
+    let actual: Int
+    let planned: Int?
+    let sittings: Int
+    let focusTitle: String?
+    var id: String { task + "|" + completedAt }
+}
+
+struct BreakPlan: Codable {
+    var completed: Int
+    let short: Int
+    let long: Int
+}
+
+extension Session {
+    var editable: Bool { !timer.rest && watchCommand == nil && !locked(Date()) }
+
+    func duration(_ id: String) -> Int {
+        max(1, min(59940, estimates?[id] ?? 600))
+    }
+
+    func projection(at now: Date) -> [String: Date] {
+        guard current != nil else { return [:] }
+        var cursor = now.addingTimeInterval(TimeInterval(max(0, timer.seconds(at: now))))
+        var result: [String: Date] = [:]
+        var count = (breaks?.completed ?? 0) % 4
+        for offset in ids.indices {
+            let id = ids[(index + offset) % ids.count]
+            if offset > 0 || timer.rest {
+                let base = duration(id)
+                let saved = parked[id]
+                let resume = offset > 0 && (saved?.base ?? saved?.initial) == base && (saved?.left ?? 0) > 0
+                cursor.addTimeInterval(TimeInterval(resume ? saved?.left ?? base : base))
+            }
+            result[id] = cursor
+            if let breaks {
+                if timer.pendingBreak != id { count += 1 }
+                cursor.addTimeInterval(TimeInterval(count % 4 == 0 ? breaks.long : breaks.short))
+            }
+        }
+        return result
+    }
+
+    mutating func recordCompletion(at now: Date) {
+        guard let id = current else { return }
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let elapsed = max(0, timer.initial - timer.seconds(at: now))
+        let receipt = Receipt(task: id, completedAt: fmt.string(from: now), actual: elapsed,
+                              planned: plans?[id], sittings: 1, focusTitle: focusTitles?[id])
+        recent = Array(((recent ?? []) + [receipt]).suffix(100))
+    }
+
+    // Keep the active timer attached to its ID, even when dragging across it.
+    mutating func editQueue(_ order: [String], names: [String: String], durations: [String: Int]) throws {
+        guard editable, Set(order).count == order.count else { throw FocusError.changed }
+        let old = current
+        let keep = Set(order)
+        for id in order where id.hasPrefix("focus:") {
+            guard let name = names[id] ?? focusTitles?[id],
+                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw FocusError.invalid }
+        }
+        focusTitles = (focusTitles ?? [:]).merging(names) { _, new in new }.filter { keep.contains($0.key) && $0.key.hasPrefix("focus:") }
+        estimates = durations.merging(estimates ?? [:]) { _, existing in existing }.filter { keep.contains($0.key) }
+        plans = durations.merging(plans ?? [:]) { _, existing in existing }.filter { keep.contains($0.key) }
+        parked = parked.filter { keep.contains($0.key) }
+        ids = order
+        if let old, let position = ids.firstIndex(of: old) {
+            index = position
+        } else {
+            if index >= ids.count { index = 0 }
+            let saved = current.flatMap { parked.removeValue(forKey: $0) }
+            let base = current.map(duration) ?? 600
+            timer = ClockState(left: saved?.left ?? base, initial: saved?.initial ?? base, extra: saved?.extra ?? 0)
+        }
     }
 }

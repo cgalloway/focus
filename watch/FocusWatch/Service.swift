@@ -124,3 +124,62 @@ struct Service {
               statuses[uuid] as? String == "ok" else { throw FocusError.unconfirmed }
     }
 }
+
+struct Choice: Identifiable {
+    let id: String
+    let title: String
+    let project: String
+    let labels: [String]
+    let due: String
+    let seconds: Int?
+
+    static func day(_ date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> String {
+        let parts = calendar.dateComponents([.year,.month,.day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+    }
+
+    enum Filter: String, CaseIterable {
+        case current = "Today & overdue", today = "Today", overdue = "Overdue", tomorrow = "Tomorrow", all = "All tasks"
+    }
+
+    func matches(_ filter: Filter, today: String, tomorrow: String, search: String) -> Bool {
+        if !search.isEmpty && !([title,project]+labels).contains(where: { $0.localizedCaseInsensitiveContains(search) }) { return false }
+        switch filter {
+        case .all: return true
+        case .overdue: return !due.isEmpty && due < today
+        case .current: return !due.isEmpty && due <= today
+        case .today: return due == today
+        case .tomorrow: return due == tomorrow
+        }
+    }
+}
+
+extension Service {
+    func choices(account: String, token: String) async throws -> [Choice] {
+        let result = try await todo("sync", token: token, fields: [
+            "sync_token":"*", "resource_types":"[\"user\",\"items\",\"projects\"]"
+        ])
+        guard let data = result as? [String:Any], let user = data["user"] as? [String:Any],
+              let id = user["id"], String(describing: id) == account,
+              let items = data["items"] as? [[String:Any]] else { throw FocusError.todoist }
+        var projects: [String:String] = [:]
+        for p in data["projects"] as? [[String:Any]] ?? [] {
+            if let key = p["id"] { projects[String(describing: key)] = p["name"] as? String }
+        }
+        let iso = ISO8601DateFormatter()
+        return items.compactMap { item -> Choice? in
+            guard let key = item["id"], let title = item["content"] as? String,
+                  item["checked"] as? Bool != true, item["is_deleted"] as? Bool != true else { return nil }
+            let project = projects[String(describing: item["project_id"] ?? "")] ?? "Inbox"
+            if project == "Focus Sync" && title == "focus-state" { return nil }
+            let date = (item["due"] as? [String:Any])?["date"] as? String ?? ""
+            let due = iso.date(from: date).map { Choice.day($0) } ?? String(date.prefix(10))
+            let duration = item["duration"] as? [String:Any]
+            let seconds = (duration?["amount"] as? Int).map {
+                min(999, max(1, duration?["unit"] as? String == "day" ? 999 : $0)) * 60
+            }
+            return Choice(id: String(describing: key), title: title, project: project,
+                          labels: item["labels"] as? [String] ?? [], due: due, seconds: seconds)
+        }
+    }
+}

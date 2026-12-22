@@ -14,6 +14,8 @@ struct WristView: View {
     @Environment(\.scenePhase) private var phase
     @AppStorage("wristAlerts") private var wristAlerts = false
     @StateObject private var alerts = TimerAlerts(identifier: "focus-watch-deadline")
+    @AppStorage("faceDetails") private var faceDetails = false
+    @State private var faceError = false
     @State private var settings = false
     @State private var email = ""
     @State private var password = ""
@@ -96,6 +98,14 @@ struct WristView: View {
                                 .disabled(!store.canControl || reading.action == nil || phase != .active)
                                 .accessibilityLabel(reading.action == nil ? reading.status : clock.actionName)
                                 .accessibilityValue(reading.digits)
+                                let ends = row.state.projection(at: tick.date)
+                                if let finish = ends.values.max(),
+                                   let id = row.state.current, let taskEnd = ends[id] {
+                                    VStack(spacing: 1) {
+                                        Text("Task · \(taskEnd, style: .time)")
+                                        if row.state.ids.count > 1 { Text("Session · \(finish, style: .time)") }
+                                    }.font(.caption2).foregroundStyle(.secondary)
+                                }
                             }
                             if store.message != Store.missingToken {
                                 HStack(spacing: 6) {
@@ -153,6 +163,17 @@ struct WristView: View {
                             Task { await store.change(.extend, revision: row.revision) }
                         }.disabled(!store.canControl)
                     }
+                    Toggle("Watch face details", isOn: $faceDetails)
+                    Text(faceError ? "Can’t share with the watch face. Check Keychain signing." : "Show the last synced task and time. Open Focus to refresh.")
+                        .font(.caption2)
+                    NavigationLink("Recent History") {
+                        List((store.row?.state.recent ?? []).reversed()) { receipt in
+                            VStack(alignment: .leading) {
+                                Text(store.receiptTitle(receipt)).privacySensitive()
+                                Text("\(receipt.actual / 60)m · \(receipt.completedAt.prefix(10))").font(.caption2)
+                            }
+                        }
+                    }
                     Toggle("Timer alert", isOn: $wristAlerts)
                     Text(alerts.message.isEmpty ? "Uses the last timer seen on this watch." : alerts.message).font(.caption2)
                     NavigationLink(store.hasToken ? "Update Todoist" : "Connect Todoist") {
@@ -170,14 +191,38 @@ struct WristView: View {
                 }
             }
         }
+        .onChange(of: faceDetails, initial: true) { _, _ in updateFace() }
+        .onChange(of: store.title) { _, _ in updateFace() }
+        .onChange(of: store.row?.revision) { _, _ in updateFace() }
+        .onChange(of: store.signedIn) { _, _ in updateFace() }
         .onChange(of: store.alertPlan(enabled: wristAlerts), initial: true) { _, _ in
             Task { await alerts.apply(store.alertPlan(enabled: wristAlerts)) }
         }
         .task(id: phase) {
             guard phase == .active else { return }
+            var firstRead = true
             await store.poll {
+                if firstRead && faceDetails { updateFace() }
+                firstRead = false
                 await alerts.apply(store.alertPlan(enabled: wristAlerts))
             }
         }
+    }
+
+    private func updateFace() {
+        guard faceDetails, store.signedIn, let state = store.row?.state,
+              state.current != nil, !store.title.isEmpty else {
+            faceError = !Face.publish(nil)
+            return
+        }
+        let now = Date()
+        let clock = state.timer
+        let end = clock.end.map { Date(timeIntervalSince1970: $0 / 1000) }
+        let reading = TimerReading(clock, at: now)
+        let expiry = max(now, end ?? now).addingTimeInterval(3600)
+        let snapshot = Face(title: clock.rest ? "Break" : String(store.title.prefix(100)),
+                            end: end, paused: reading.overtime ? "Time’s up" : reading.digits,
+                            expires: expiry)
+        faceError = !Face.publish(snapshot)
     }
 }

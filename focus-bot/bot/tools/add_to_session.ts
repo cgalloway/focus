@@ -58,7 +58,7 @@ export default defineTool({
     setSession(blob, ids, { currentIndex });
     await writeBlob(store, blob);
 
-    const hydrated = await hydrateTasks(ids);
+    const hydrated = await hydrateTasks(ids, store);
     return {
       ok: true,
       added: id,

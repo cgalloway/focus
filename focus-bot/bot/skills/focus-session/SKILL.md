@@ -11,4 +11,4 @@ description: How to change Carl's live Focus app queue via Focus Sync and Todois
 4. To edit a task Carl already has: `update_task` (session membership unchanged).
 5. To drop from the queue only: `remove_from_session` (does not complete the Todoist task).
 
-Focus Mac/iPhone refresh the session from Todoist Focus Sync automatically; no rebuild or redeploy of the Focus app is required.
+The bot and app must use the same sync store. Refresh the session after conflicts.

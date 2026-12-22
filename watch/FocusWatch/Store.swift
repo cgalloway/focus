@@ -124,6 +124,7 @@ final class Store: ObservableObject {
             login = nil
             synced = false
             verified = nil
+            recentNames.removeAll()
             row = nil
             taskInfo = nil
             title = ""
@@ -183,6 +184,12 @@ final class Store: ObservableObject {
         try await apply(newRow, saved: saved)
     }
 
+    private var recentNames: [String:String] = [:]
+
+    func receiptTitle(_ entry: Receipt) -> String {
+        entry.focusTitle ?? recentNames[entry.id] ?? ("Todoist · " + String(entry.task.suffix(6)))
+    }
+
     private func apply(_ newRow: Row?, saved: Login) async throws {
         let now = Date()
         let isExpired = newRow?.state.timer.end.map { $0 <= now.timeIntervalSince1970 * 1000 } ?? false
@@ -197,6 +204,15 @@ final class Store: ObservableObject {
             return
         }
         expired = isExpired
+        let receipts = newRow?.state.recent ?? []
+        let retained = Set(receipts.map { $0.id })
+        recentNames = recentNames.filter { retained.contains($0.key) }
+        if let previous = row?.state, previous.account == newRow?.state.account, let info = taskInfo {
+            let known = Set((previous.recent ?? []).map { $0.id })
+            for entry in receipts where entry.task == previous.current && !known.contains(entry.id) {
+                recentNames[entry.id] = info.title
+            }
+        }
         if row?.state.current != newRow?.state.current || row?.state.account != newRow?.state.account {
             taskInfo = nil
             if !title.isEmpty { title = "" }
@@ -258,7 +274,28 @@ final class Store: ObservableObject {
         } catch { failure(error) }
     }
 
+    func choices() async throws -> [Choice] {
+        await readTask?.value
+        guard !working, let account = row?.state.account, let token = login?.todoist else { throw FocusError.todoist }
+        return try await service.choices(account: account, token: token)
+    }
+
+    func edit(revision: Int, ids: [String], names: [String:String], durations: [String:Int]) async throws {
+        await readTask?.value
+        guard !working, !fetching, synced, let original = row, original.revision == revision
+        else { throw FocusError.changed }
+        working = true
+        defer { working = false }
+        var state = original.state
+        try state.editQueue(ids, names: names, durations: durations)
+        let saved = try await credentials()
+        let updated = try await service.replace(original, with: state, login: saved)
+        do { try await apply(updated, saved: saved) }
+        catch { failure(error) }
+    }
+
     func advance(done: Bool, revision: Int) async {
+        let actedAt = Date()
         await readTask?.value
         guard !Task.isCancelled, !fetching, canAct, let original = row, original.revision == revision,
               let id = original.state.current else { return }
@@ -266,8 +303,8 @@ final class Store: ObservableObject {
         defer { working = false }
         do {
             let saved = try await credentials()
-            var seconds = 600
-            if let next = original.state.next, !next.hasPrefix("focus:"),
+            var seconds = original.state.next.map(original.state.duration) ?? 600
+            if let next = original.state.next, original.state.estimates?[next] == nil, !next.hasPrefix("focus:"),
                let token = saved.todoist, verified == original.state.account {
                 seconds = (try? await service.task(next,token:token))?.seconds ?? 600
             }
@@ -282,7 +319,7 @@ final class Store: ObservableObject {
                 base = try await service.replace(original,with:claim,login:saved)
                 try await service.close(taskInfo,token:token,uuid:uuid)
             }
-            let updated = try base.state.advancing(done:done,at:Date(),nextSeconds:seconds)
+            let updated = try base.state.advancing(done:done,at:actedAt,nextSeconds:seconds)
             let confirmed = try await service.replace(base,with:updated,login:saved)
             try await apply(confirmed, saved: saved)
         } catch { failure(error) }

@@ -76,6 +76,27 @@ module.exports = async function testLive(browser, boot, base, task) {
   await b.page.evaluate(()=>completeTaskAt(2));
   await wait(a.page,()=>tasks.length === 2);
   assert.deepEqual(row.state.focusTitles,{});
+  assert.equal(row.state.recent.length,1);
+  assert.equal(row.state.recent[0].focusTitle,'Take the trash out');
+  assert.equal(row.state.estimates['9001'],600);
+  for (const page of [a.page,b.page]) {
+    const history = await page.evaluate(() => loadFocusHistoryRecords());
+    assert.equal(history.filter(r => r.content === 'Take the trash out').length,1);
+  }
+  // A native completion carries no Todoist title. Both clients resolve it
+  // before replacing their queue. A repeated notification must be harmless.
+  const receipt = {task:'9002',completedAt:new Date().toISOString(),actual:90,planned:600,sittings:1};
+  row = {...row,revision:row.revision+1,state:{...row.state,ids:['9001'],index:0,
+    recent:[...row.state.recent,receipt]}};
+  listeners.forEach(send => send());
+  for (const page of [a.page,b.page]) await wait(page,()=>tasks.length === 1);
+  row.revision++;
+  listeners.forEach(send => send());
+  for (const page of [a.page,b.page]) {
+    await page.evaluate(() => window.liveFocus.refresh());
+    const history = await page.evaluate(() => loadFocusHistoryRecords());
+    assert.equal(history.filter(r => r.content === 'Second').length,1);
+  }
   assert.deepEqual([...a.errors,...b.errors],[]);
   await a.ctx.close();
   await b.ctx.close();

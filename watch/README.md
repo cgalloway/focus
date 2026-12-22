@@ -1,6 +1,6 @@
 # Focus Watch 1.0
 
-A standalone watchOS 11+ remote for Focus 3.1.1. Designed for the 46 mm Series 10. No iPhone app target or additional database setup is needed.
+A standalone watchOS 11+ client for Focus 3.2. Designed for the 46 mm Series 10. No additional database setup is needed.
 
 ## Install on a paired Apple Watch
 
@@ -15,7 +15,7 @@ A standalone watchOS 11+ remote for Focus 3.1.1. Designed for the 46 mm Series 1
 
 The watch checks on activation and every five seconds during active countdowns. After six unchanged idle checks it waits 15 seconds between reads. Failed reads back off up to 30 seconds. Refresh checks immediately. The countdown uses the shared end timestamp. Wrist-down refresh is controlled by watchOS. A GPS watch needs its paired phone or Wi-Fi for network operations. There is no always-on network connection or guaranteed background polling.
 
-Skip puts the active task last and parks positive remaining time. Done removes a Focus-only task or asks Todoist to close the current occurrence before advancing. A saved timer is restored for the next task, otherwise the app uses a known Todoist duration or ten minutes. The next timer stays ready or paused. Tap the timer to start, pause or resume. Use the gear for +5 minutes and an optional local deadline alert. A change elsewhere can leave that alert out of date until you reopen Focus. Enable alerts on only one device to avoid duplicates. Native timers sync to the web and Mac as mirrored countdowns, without desktop history or web push scheduling. Watch completions do not post comments, update desktop history or trigger automatic breaks. Actions are disabled during breaks.
+Skip puts the active task last and parks positive remaining time. Done removes a Focus-only task or asks Todoist to close the current occurrence before advancing. A saved timer is restored for the next task, otherwise the app uses a known Todoist duration or ten minutes. The next timer stays ready or paused. Tap the timer to start, pause or resume. Use the gear for +5 minutes and an optional local deadline alert. A change elsewhere can leave that alert out of date until you reopen Focus. Enable alerts on only one device to avoid duplicates. Native completions sync through Recent History. They do not post comments, schedule web push or trigger automatic breaks. Actions are disabled during breaks. Projected times assume immediate work.
 
 Only the signed-in user's row can be updated. Writes match the displayed revision. A stale command requires a refresh. Todoist completions first reserve the revision for 90 seconds, with a retry UUID. If the network drops, check Todoist and refresh Focus before retrying. Todoist and Supabase cannot commit atomically. A disconnected client can lag. Without the optional token, Todoist titles and Done/Skip are unavailable. The token and Supabase session are held in device-only Keychain storage. Passwords are never saved. Signing out clears local credentials.
 
@@ -25,6 +25,6 @@ With both screens visible, start a test countdown on the phone, confirm the watc
 
 ## Watch face
 
-Run FocusWatch on the paired Watch. Hold the watch face, choose Edit, swipe to Complications, tap a supported slot and choose Focus. The launcher opens the app and never reads session data or credentials. Circular, corner, inline and rectangular slots are supported where the face allows them.
+Run FocusWatch on the paired Watch. Hold the watch face, choose Edit, swipe to Complications, tap a supported slot and choose Focus. To show both the latest task name and countdown, turn on **Watch face details** in the Focus gear menu and use a rectangular slot. Inline shows the title. Circular and corner slots show time. Tapping opens Focus. The extension reads a display snapshot from a shared Keychain group. Keep both targets on the same team and retain the shared group in both entitlement files. The snapshot can expose titles on your wrist and expires an hour after the later of publication and the deadline. Open Focus on the Watch to pick up remote changes. watchOS controls refresh timing.
 
 Tap the task heading to read long titles. Test a paused 09:42 timer, a long title, overtime, a break, and reconnecting Todoist while staying signed in. Check that the name updates without a session edit.

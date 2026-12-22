@@ -44,6 +44,7 @@ struct Companion: View {
 
 
     @State private var settings = false
+    @State private var editingRow: Row?
     @State private var linking = false
     @Environment(\.colorScheme) private var scheme
     private let sage = Color(red: 0.64, green: 0.89, blue: 0.74)
@@ -72,6 +73,11 @@ struct Companion: View {
                         }
                     }.foregroundStyle(accent)
                     if store.signedIn {
+                        if let row = store.row {
+                            Button { editingRow = row } label: {
+                                Label(row.state.ids.isEmpty ? "Add tasks" : "Manage tasks", systemImage: "checklist")
+                            }.disabled(!row.state.editable || store.working)
+                        }
                         if let row = store.row, row.state.current != nil {
                             session(row)
                             if store.message == Store.missingToken {
@@ -94,7 +100,7 @@ struct Companion: View {
                         } else {
                             ContentUnavailableView(store.message.isEmpty ? "Checking Focus…" : store.message,
                                 systemImage: store.message == "Session complete" ? "checkmark.circle" : "timer",
-                                description: Text("Add tasks in Focus on your Mac or phone, then pull down to refresh."))
+                                description: Text(store.row == nil ? "Set up Live Sync in Focus, then pull down to refresh." : "Tap Add tasks to build your session."))
                         }
                         if store.row?.state.current != nil && !store.message.isEmpty && store.message != Store.missingToken {
                             Text(store.message).foregroundStyle(.secondary)
@@ -107,6 +113,9 @@ struct Companion: View {
             }
             .background(paper.ignoresSafeArea())
             .refreshable { if store.signedIn { await live.sync() } }
+            .sheet(item: $editingRow) { row in
+                QueueEditor(store: store, row: row) { Task { await live.reconcileForeground() } }
+            }
             .sheet(isPresented: $settings) { preferences }
             .sheet(isPresented: $linking) { NavigationStack { connection } }
             .task(id: phase) {
@@ -142,6 +151,13 @@ struct Companion: View {
                             Text(reading.status).font(.subheadline.weight(.medium)).foregroundStyle(color)
                         }.padding(.horizontal, 14)
                     }.aspectRatio(1, contentMode: .fit).frame(maxWidth: 220)
+                    let ends = row.state.projection(at: tick.date)
+                    if let id = row.state.current, let end = ends[id], let finish = ends.values.max() {
+                        HStack {
+                            Text("Task · \(end, style: .time)")
+                            if ends.count > 1 { Spacer(); Text("Session · \(finish, style: .time)") }
+                        }.font(.subheadline).foregroundStyle(sage)
+                    }
                     if !clock.rest {
                         HStack(spacing: 12) {
                             if let action = reading.action {
@@ -215,6 +231,14 @@ struct Companion: View {
         NavigationStack {
             Form {
                 Section {
+                    NavigationLink("Recent History") {
+                        List((store.row?.state.recent ?? []).reversed()) { entry in
+                            VStack(alignment: .leading) {
+                                Text(store.receiptTitle(entry)).privacySensitive()
+                                Text("\(entry.actual / 60)m · \(entry.completedAt.prefix(10))").foregroundStyle(.secondary)
+                            }
+                        }.navigationTitle("Recent History")
+                    }
                     NavigationLink(store.hasToken ? "Update Todoist token" : "Connect Todoist") { connection }
                 } header: { Text("Task names") }
                 Section {
@@ -277,3 +301,5 @@ struct Companion: View {
         }
     }
 }
+
+extension Row: Identifiable { var id: Int { revision } }

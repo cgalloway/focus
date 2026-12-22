@@ -89,3 +89,24 @@ let longTimer = TimerReading(ClockState(initial: 6000), at: now)
 precondition(longTimer.digits == "100:00" && longTimer.status == "Ready")
 let restEnded = TimerReading(ClockState(end: 900000, initial: 60, rest: true), at: now)
 precondition(restEnded.digits == "00:00" && !restEnded.overtime && restEnded.action == nil)
+
+var queue = row.state
+queue.estimates = ["two": 180, "three": 120]
+queue.breaks = BreakPlan(completed: 2, short: 60, long: 300)
+let ends = queue.projection(at: now)
+precondition(ends["three"] == now.addingTimeInterval(60+60+70+300+120))
+try queue.editQueue(["two","focus:one","three"], names: [:], durations: [:])
+precondition(queue.index == 1 && queue.timer.end == row.state.timer.end)
+try queue.editQueue(["two"], names: [:], durations: [:])
+precondition(queue.timer.left == 70 && queue.focusTitles?.isEmpty == true)
+try queue.editQueue([], names: [:], durations: [:])
+try queue.editQueue(["focus:new"], names: ["focus:new":"Test"], durations: [:])
+precondition(queue.current == "focus:new" && queue.timer.left == 600)
+precondition(skip.recent == nil && done.recent?.first?.task == "focus:one")
+precondition(done.recent?.first?.actual == 540)
+queue.watchCommand = "pending"
+precondition((try? queue.editQueue([], names: [:], durations: [:])) == nil)
+
+let choice = Choice(id:"a", title:"Meet", project:"Work", labels:["team"], due:"2027-01-01", seconds:nil)
+precondition(choice.matches(.tomorrow, today:"2026-12-31", tomorrow:"2027-01-01", search:"TEAM"))
+precondition(!choice.matches(.current, today:"2026-12-31", tomorrow:"2027-01-01", search:""))
