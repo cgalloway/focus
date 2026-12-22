@@ -1,35 +1,47 @@
-# Focus Live for iPhone
+# Focus for iPhone
 
-Focus Live requires iOS 17+ and an existing Live Sync session. Tap **Add tasks** or **Manage tasks**, choose Todoist tasks by date or search, or add a Focus-only task. Swipe to remove, tap Edit to reorder, then Save. Changes from another device merge into your unsaved edits. If both devices reordered the queue, choose which order to keep. Connect Todoist in Settings to browse your account. No new database tables are required.
+Focus 4.0 is the native iPhone app. It replaces the Focus Live companion for daily use and talks to the same Live Sync session as Focus 3.2 on Mac and the Apple Watch app. The web app stays available. Bundle identifier `com.carlgalloway.focus.live` is unchanged, so an installed Focus Live build updates in place and keeps its Keychain sign-in.
 
-Task and session end times are estimates assuming immediate work. Settings → Recent History shows up to 100 synced completions. Use Focus 3.2 on Mac or web for the durable local archive.
+Requires iOS 17+. The Mac app does not need to be open.
 
-## Install from the source archive
+## What the phone does
 
-1. Unzip on your Mac. Keep the iphone and watch folders together. The iPhone target shares the Watch client's sign-in and session code. You can install the iPhone app alone.
-2. Open iphone/FocusLive.xcodeproj in Xcode. If using a Git checkout instead of the archive, first install XcodeGen and run `cd iphone && xcodegen generate`.
-3. Select both targets in turn under Signing & Capabilities. Choose automatic signing and your Apple team. If needed, give the app a unique bundle identifier and append .widget to that identifier for the extension.
-4. Select the FocusLive scheme and your unlocked iPhone. Trust the Mac, enable Developer Mode when prompted and press Command-R. Free Personal Team installations typically need renewal every seven days.
+Four tabs: Focus, Tasks, History, and Settings.
 
-## Try a one-minute timer
+- Focus starts, pauses, resumes, resets, and adds five minutes. Done completes the current task, including in Todoist when a token is saved. Skip parks any remaining time and moves that task to the end. The next timer stays paused unless Auto-start next task is on.
+- Duration uses a saved Focus plan, then the Todoist duration, otherwise 10 minutes. Plans are not given the 10-minute fallback when they are already set.
+- Tasks can add Todoist tasks by Today & overdue, Today, Overdue, Tomorrow, or All tasks, search, add today’s tasks, add the Weekly Planner filter, and add a Focus-only task. The current task can be changed from the session list. Swipe to remove and Edit to reorder.
+- When the saved session day is earlier than today, Focus asks whether to load today’s tasks or keep the current session.
+- History keeps completions on this phone and imports recent Live Sync receipts. Today and the last 7 days are minute totals.
+- Settings holds Live Sync, the Todoist token, Pomodoro breaks, auto-start, sound, haptics, Lock Screen display, deadline alerts, and appearance.
+- Live Activities, the Show Focus Timer shortcut, and deadline alerts remain. They do not need a paid Apple Developer capability.
 
-1. Sign in to Focus Live with the same Focus login used on your Mac. The optional Todoist API token enables Todoist titles. Without it you see “Todoist task”. Focus-only titles need no token.
-2. Start a one-minute Focus-only task in Focus with Live Sync on. Open Focus Live. Tap **Show on Lock Screen & Dynamic Island**. Allow Live Activities if prompted. Task titles can appear on your locked phone.
-3. Turn on **Alert when time runs out** and allow notifications. Check the scheduled time. Lock the phone. Check the countdown, then the notification at zero. Long-press the Island on supported phones for the title and end time. Sound depends on notification, silent mode and iOS Focus settings. A paired Watch may receive the alert instead. Avoid also scheduling web push for the same timer.
-4. Try another timer. Pause it in Focus and reopen Focus Live. Verify the activity pauses, the scheduled time disappears and no alert fires. Repeat with a duration change and confirm only the replacement alert arrives.
+Watch actions still leave the next timer paused. Auto-start and Pomodoro run on the iPhone after a phone completion.
 
-## Quick access
+## Install from a Git checkout
 
-- Enable **Show automatically while open** for hands-free display while Focus Live is active. Hide turns off automatic display. Alert preferences are independent.
-- In Shortcuts, find **Show Focus Timer** under Focus Live. Run it with a timer active, or assign a shortcut with that action to the Action Button. Try saying “Siri, show my Focus Live timer.” Unlock if asked. This action requests the latest timer and can start a Live Activity.
-- Long-press the Dynamic Island or use the Lock Screen controls to pause, resume, add five minutes or refresh. If the session has changed, the first tap refreshes instead of modifying a different revision. Check the title before tapping again.
-- In Focus Live, Start, Pause, Resume and +5 min control the synced clock. Done completes the task, including in Todoist when configured. Skip parks remaining time and puts the task last. The next task waits for Start. Test on disposable Focus-only tasks first. Todoist names and Done/Skip for those tasks require the optional token.
-- To install the independent Watch app, see the adjacent watch/README.md. Tap its dial to control the clock. Use its gear for +5 minutes or optional alerts.
+1. Keep the `iphone` and `watch` folders together. The iPhone target compiles the Watch session, service, and store.
+2. Install XcodeGen and run `cd iphone && xcodegen generate`.
+3. Open `iphone/FocusLive.xcodeproj`. Select the FocusLive and FocusWidget targets, choose automatic signing and your Personal Team. Keep `com.carlgalloway.focus.live` and `com.carlgalloway.focus.live.widget` when updating an existing install.
+4. Select the FocusLive scheme and your unlocked iPhone. Enable Developer Mode if asked and press Command-R. A free Personal Team install typically needs renewal every seven days.
+5. Sign in with the Focus Live Sync email and password, then add the Todoist API token. Create a session if this account does not have one yet, and add tasks.
+
+## Test builds
+
+A normal install uses the production Live Sync and Todoist hosts. Simulator checks in this change set `FOCUS_MOCK_BASE` and run `node test/native-mock.js`, which listens on `127.0.0.1:8791`. Those launches show `TEST BUILD · mock data only`. If the mock is unset, the app uses the production hosts. Do not point a test launch at a real account.
+
+iOS Simulator HTTP to the mock needs App Transport Security relaxed on the built test app only. That exception is not part of the source Info.plist.
+
+## Lock Screen and Shortcuts
+
+- Show on Lock Screen starts a Live Activity for the current deadline. Show automatically while open does the same while Focus is active.
+- Alert when time runs out schedules a local notification. Use one alert source so the phone, Watch, and web app do not all fire.
+- Shortcuts lists Show Focus Timer. The phrase is “Show my Focus timer” after the display name change. The action still requires the phone to be unlocked when iOS asks.
 
 ## Limits
 
-While active, the app checks every five seconds during countdowns, then every 15 seconds after six unchanged idle checks. Failed reads back off up to 30 seconds. Reopening or tapping Refresh checks immediately. With an activity or alerts enabled it also requests occasional background checks for existing displays and alerts. iOS chooses when to run them. They may never run, especially while locked, in Low Power Mode or with Background App Refresh off. Credentials remain in the device-only, unlocked Keychain. No push entitlement is used.
+The phone checks every five seconds during a countdown and backs off when idle or offline. Background refresh is opportunistic. Credentials stay in the device-only Keychain. No push entitlement is used.
 
-A Mac change cannot immediately wake a sleeping phone. Use the Shortcut, refresh button or reopen Focus Live. A stale alert may fire or the display may stay at zero. Native starts and extensions use a shared deadline. Web and Mac clients mirror it without automatically recording time, scheduling web alerts or running automatic breaks. Use one local alert source to avoid duplicates. Sign-out clears the activity and local alert.
+A Mac or Watch change does not wake a sleeping phone. Reopen Focus or use the shortcut. Native completions write Live Sync receipts and, for Todoist tasks, a comment in the same form as Mac History. They do not write the older Todoist Focus Sync blob. Mac 3.2 continues to use the Live Sync row.
 
-Use Settings → Connect Todoist to add a token without signing out. Each device stores its own token. Check both light and dark appearances, long task names, paused countdowns, and Lock Screen controls on the device.
+While a completion is reserved, other devices wait. Todoist and Live Sync cannot commit together. If a completion is interrupted, check Todoist and refresh before trying again.

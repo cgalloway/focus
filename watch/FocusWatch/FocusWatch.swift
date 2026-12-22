@@ -27,7 +27,10 @@ struct WristView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(spacing: 4) {
+                if Endpoints.testing {
+                    Text("TEST · mock").font(.caption2).foregroundStyle(.orange)
+                }
                 if !store.signedIn {
                     ScrollView {
                         VStack(spacing:8) {
@@ -121,6 +124,10 @@ struct WristView: View {
                             } else {
                                 Text(store.working ? "Saving…" : "Task \(row.state.index + 1) of \(row.state.ids.count)")
                                     .font(.caption2).foregroundStyle(.secondary)
+                                if row.state.ids.count > 1 {
+                                    Text("\(row.state.ids.count - 1) later in this session")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }
                             }
                             TimelineView(.periodic(from: .now, by: 1)) { tick in
                                 let ends = row.state.projection(at: tick.date)

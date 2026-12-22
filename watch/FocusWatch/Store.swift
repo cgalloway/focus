@@ -48,6 +48,8 @@ final class Store: ObservableObject {
     private(set) var synced = false
     private var expired = false
     @Published private(set) var row: Row?
+    @Published private(set) var catalog: [Choice] = []
+    @Published private(set) var account: String?
     @Published private(set) var title = ""
     @Published private(set) var message = ""
     @Published private(set) var working = false
@@ -102,8 +104,11 @@ final class Store: ObservableObject {
         await readTask?.value
         var saved = try await credentials()
         let latest = try await service.load(saved)
-        guard let account = latest?.state.account else { throw FocusError.invalid }
+        let account: String
+        if let existing = latest?.state.account { account = existing }
+        else { account = try await service.accountID(token: token) }
         try await service.checkAccount(account, token: token)
+        self.account = account
         saved.todoist = token
         try Vault.save(saved)
         login = saved
@@ -125,6 +130,8 @@ final class Store: ObservableObject {
             synced = false
             verified = nil
             recentNames = [:]
+            catalog = []
+            account = nil
             row = nil
             taskInfo = nil
             title = ""
@@ -230,9 +237,10 @@ final class Store: ObservableObject {
         fresh = false
         guard let state = row?.state else {
             synced = true
-            message = "Turn on Live Sync in Focus."
+            message = saved.todoist == nil ? "Connect Todoist to start a session on this phone." : "Start a session"
             return
         }
+        account = state.account
         guard let id = state.current else {
             synced = true
             message = "Session complete"
@@ -283,8 +291,52 @@ final class Store: ObservableObject {
 
     func choices() async throws -> [Choice] {
         await readTask?.value
-        guard !working, let account = row?.state.account, let token = login?.todoist else { throw FocusError.todoist }
-        return try await service.choices(account: account, token: token)
+        guard !working, let account = row?.state.account ?? account, let token = login?.todoist else { throw FocusError.todoist }
+        let choices = try await service.choices(account: account, token: token)
+        catalog = choices
+        return choices
+    }
+
+    func title(for id: String) -> String {
+        if let name = row?.state.focusTitles?[id] { return name }
+        return catalog.first { $0.id == id }?.title ?? (id.hasPrefix("focus:") ? "Focus task" : "Todoist · " + id.suffix(6))
+    }
+
+    func prepareSession() async throws {
+        await readTask?.value
+        guard !working, signedIn else { throw FocusError.expired }
+        if row != nil { return }
+        guard let token = login?.todoist else { throw FocusError.todoist }
+        working = true
+        defer { working = false }
+        let saved = try await credentials()
+        let account = try await service.accountID(token: token)
+        self.account = account
+        let created = try await service.create(Session.fresh(account: account), login: saved)
+        try await apply(created, saved: saved)
+    }
+
+    func weeklyPlanner() async throws -> [Choice] {
+        guard let account = row?.state.account ?? account, let token = login?.todoist else { throw FocusError.todoist }
+        return try await service.weeklyPlanner(account: account, token: token)
+    }
+
+    func revise(_ revision: Int, _ body: (inout Session) throws -> Void) async throws {
+        await readTask?.value
+        guard !working, !fetching, synced, let original = row, original.revision == revision
+        else { throw FocusError.changed }
+        working = true
+        defer { working = false }
+        var state = original.state
+        try body(&state)
+        let saved = try await credentials()
+        let updated = try await service.replace(original, with: state, login: saved)
+        try await apply(updated, saved: saved)
+    }
+
+    func comment(task: String, content: String) async {
+        guard let token = login?.todoist else { return }
+        try? await service.comment(task: task, content: content, token: token)
     }
 
     func edit(revision: Int, ids: [String], names: [String:String], durations: [String:Int]) async throws {

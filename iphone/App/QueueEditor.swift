@@ -130,7 +130,7 @@ struct QueueEditor: View {
         issue = ""
         defer { saving = false }
         var durations: [String:Int] = [:]
-        for item in catalog { durations[item.id] = item.seconds }
+        for item in catalog { if let seconds = item.seconds { durations[item.id] = seconds } }
         // A change elsewhere can land between the last read and this write.
         // Merge it and try again before asking the user to.
         for _ in 1...3 {

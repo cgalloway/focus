@@ -18,8 +18,21 @@ struct TaskInfo {
     let seconds: Int
 }
 
+// Test launches set FOCUS_MOCK_BASE. Production builds leave it unset and keep
+// the existing hosts. A mock base never falls back to those hosts.
+enum Endpoints {
+    static var mockBase: String? {
+        let value = ProcessInfo.processInfo.environment["FOCUS_MOCK_BASE"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? nil : value.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
+    static var testing: Bool { mockBase != nil }
+    static var supabase: String { mockBase ?? "https://mjavqbfzscoaettdeoei.supabase.co" }
+    static var todoist: String { mockBase.map { $0 + "/todoist" } ?? "https://api.todoist.com" }
+}
+
 struct Service {
-    private let project = "https://mjavqbfzscoaettdeoei.supabase.co"
+    private let project = Endpoints.supabase
     private let key = "sb_publishable_RD09pcZOYeTn1CSWk8IrlQ_pSxKqj6f"
     var http = URLSession(configuration: .ephemeral)
 
@@ -62,6 +75,22 @@ struct Service {
         return row
     }
 
+    func create(_ state: Session, login: Login) async throws -> Row {
+        try state.validate()
+        var req = URLRequest(url: URL(string: project + "/rest/v1/focus_sessions")!)
+        req.httpMethod = "POST"
+        req.setValue(key, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer " + login.access_token, forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("return=representation", forHTTPHeaderField: "Prefer")
+        struct Insert: Encodable { let user_id: UUID; let revision: Int; let state: Session }
+        req.httpBody = try JSONEncoder().encode(Insert(user_id: login.user.id, revision: 1, state: state))
+        let data = try await send(req)
+        guard let saved = try JSONDecoder().decode([Row].self, from: data).first, saved.revision == 1
+        else { throw FocusError.changed }
+        return saved
+    }
+
     func replace(_ row: Row, with state: Session, login: Login) async throws -> Row {
         try state.validate()
         var req = request(login, revision:row.revision)
@@ -76,7 +105,7 @@ struct Service {
     }
 
     private func todo(_ path: String, token: String, fields: [String:String]? = nil) async throws -> Any {
-        guard let url = URL(string:"https://api.todoist.com/api/v1/" + path) else { throw FocusError.invalid }
+        guard let url = URL(string: Endpoints.todoist + "/api/v1/" + path) else { throw FocusError.invalid }
         var req = URLRequest(url:url)
         req.setValue("Bearer " + token, forHTTPHeaderField:"Authorization")
         if let fields {
@@ -112,6 +141,48 @@ struct Service {
         let duration = task["duration"] as? [String:Any]
         let minutes = duration?["unit"] as? String == "minute" ? duration?["amount"] as? Int : nil
         return TaskInfo(id:resolved,title:title,seconds:max(1,min(999,minutes ?? 10))*60)
+    }
+
+    func accountID(token: String) async throws -> String {
+        let result = try await todo("sync", token: token, fields: ["sync_token":"*", "resource_types":"[\"user\"]"])
+        guard let user = (result as? [String:Any])?["user"] as? [String:Any], let id = user["id"]
+        else { throw FocusError.todoist }
+        return String(describing: id)
+    }
+
+    func comment(task: String, content: String, token: String) async throws {
+        guard let url = URL(string: Endpoints.todoist + "/api/v1/comments") else { throw FocusError.invalid }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["task_id": task, "content": content])
+        _ = try await send(req, todoist: true)
+    }
+
+    func weeklyPlanner(account: String, token: String) async throws -> [Choice] {
+        let filters = try await todo("sync", token: token, fields: [
+            "sync_token":"*", "resource_types":"[\"filters\"]"
+        ])
+        let list = (filters as? [String:Any])?["filters"] as? [[String:Any]] ?? []
+        guard let query = list.first(where: {
+            (($0["name"] as? String) ?? "").localizedCaseInsensitiveContains("Weekly Planner")
+        })?["query"] as? String, !query.isEmpty else { throw FocusError.missing }
+        var cursor: String?
+        var tasks: [[String:Any]] = []
+        repeat {
+            var path = "tasks/filter?query=\(query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query)&limit=200"
+            if let cursor { path += "&cursor=\(cursor.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? cursor)" }
+            let page = try await todo(path, token: token)
+            if let rows = page as? [[String:Any]] { tasks += rows; cursor = nil }
+            else if let data = page as? [String:Any] {
+                tasks += data["results"] as? [[String:Any]] ?? []
+                cursor = data["next_cursor"] as? String
+            } else { cursor = nil }
+        } while cursor != nil
+        let catalog = try await choices(account: account, token: token)
+        let allowed = Set(tasks.compactMap { $0["id"].map { String(describing: $0) } })
+        return catalog.filter { allowed.contains($0.id) && !$0.assignedElsewhere }
     }
 
     func close(_ task: TaskInfo, token: String, uuid: String) async throws {
