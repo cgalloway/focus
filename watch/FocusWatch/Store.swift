@@ -124,7 +124,7 @@ final class Store: ObservableObject {
             login = nil
             synced = false
             verified = nil
-            recentNames.removeAll()
+            recentNames = [:]
             row = nil
             taskInfo = nil
             title = ""
@@ -184,7 +184,14 @@ final class Store: ObservableObject {
         try await apply(newRow, saved: saved)
     }
 
-    private var recentNames: [String:String] = [:]
+    // Titles stay on this device. The synced row never carries Todoist text.
+    private static let namesKey = "recentNames"
+    private var recentNames = UserDefaults.standard.dictionary(forKey: namesKey) as? [String:String] ?? [:] {
+        didSet {
+            guard recentNames != oldValue else { return }
+            UserDefaults.standard.set(recentNames, forKey: Self.namesKey)
+        }
+    }
 
     func receiptTitle(_ entry: Receipt) -> String {
         entry.focusTitle ?? recentNames[entry.id] ?? ("Todoist · " + String(entry.task.suffix(6)))

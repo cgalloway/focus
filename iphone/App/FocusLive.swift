@@ -76,6 +76,7 @@ struct Companion: View {
                         if let row = store.row {
                             Button { editingRow = row } label: {
                                 Label(row.state.ids.isEmpty ? "Add tasks" : "Manage tasks", systemImage: "checklist")
+                                    .frame(minHeight: 44).contentShape(Rectangle())
                             }.disabled(!row.state.editable || store.working)
                         }
                         if let row = store.row, row.state.current != nil {
@@ -90,10 +91,14 @@ struct Companion: View {
                                 Button {
                                     automatic = false
                                     Task { await live.hide() }
-                                } label: { Label("Hide Live Activity", systemImage: "eye.slash") }
+                                } label: {
+                                    Label("Hide Live Activity", systemImage: "eye.slash")
+                                        .frame(minHeight: 44).contentShape(Rectangle())
+                                }
                             } else if let current = store.snapshot(now: Date()) {
                                 Button { live.start(current) } label: {
                                     Label("Show on Lock Screen & Dynamic Island", systemImage: "iphone")
+                                        .frame(minHeight: 44).contentShape(Rectangle())
                                 }
                                 Text("Your task name may be visible while locked.").font(.footnote).foregroundStyle(.secondary)
                             }
@@ -235,7 +240,7 @@ struct Companion: View {
                         List((store.row?.state.recent ?? []).reversed()) { entry in
                             VStack(alignment: .leading) {
                                 Text(store.receiptTitle(entry)).privacySensitive()
-                                Text("\(entry.actual / 60)m · \(entry.completedAt.prefix(10))").foregroundStyle(.secondary)
+                                Text(entry.summary()).foregroundStyle(.secondary)
                             }
                         }.navigationTitle("Recent History")
                     }

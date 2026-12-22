@@ -110,3 +110,64 @@ precondition((try? queue.editQueue([], names: [:], durations: [:])) == nil)
 let choice = Choice(id:"a", title:"Meet", project:"Work", labels:["team"], due:"2027-01-01", seconds:nil)
 precondition(choice.matches(.tomorrow, today:"2026-12-31", tomorrow:"2027-01-01", search:"TEAM"))
 precondition(!choice.matches(.current, today:"2026-12-31", tomorrow:"2027-01-01", search:""))
+
+// Todoist fixed-timezone dates arrive with microseconds.
+var pacific = Calendar(identifier: .gregorian)
+pacific.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+precondition(Choice.dueDay("2026-12-22T03:00:00.000000Z", calendar: pacific) == "2026-12-21")
+precondition(Choice.dueDay("2026-12-22T03:00:00.000Z", calendar: pacific) == "2026-12-21")
+precondition(Choice.dueDay("2026-12-22T03:00:00Z", calendar: pacific) == "2026-12-21")
+precondition(Choice.dueDay("2026-12-22T21:30:00", calendar: pacific) == "2026-12-22")
+precondition(Choice.dueDay("2026-12-22", calendar: pacific) == "2026-12-22")
+precondition(Choice.dueDay("", calendar: pacific) == "")
+
+let catalog = Choice.catalog(["user": ["id": "me"], "projects": [], "items": [
+    ["id": "mine", "content": "Mine", "responsible_uid": "me"],
+    ["id": "open", "content": "Open", "responsible_uid": NSNull()],
+    ["id": "theirs", "content": "Theirs", "responsible_uid": "777"]
+]], account: "me")!
+precondition(catalog.map(\.title) == ["Mine", "Open", "Theirs"])
+precondition(catalog.filter { $0.matches(.all, today: "", tomorrow: "", search: "") }.map(\.id) == ["mine", "open"])
+precondition(Choice.catalog(["user": ["id": "other"], "items": []], account: "me") == nil)
+print("Task picker checks passed")
+
+// Removing the current task continues with the task that followed it.
+func edited(_ index: Int, _ order: [String]) -> String? {
+    var session = row.state
+    session.ids = ["a", "b", "c", "d"]
+    session.index = index
+    try! session.editQueue(order, names: [:], durations: [:])
+    return session.current
+}
+precondition(edited(1, ["c", "d"]) == "c")
+precondition(edited(1, ["a", "c", "d"]) == "c")
+precondition(edited(1, ["d", "a", "c"]) == "c")
+precondition(edited(3, ["a", "b"]) == "a")
+precondition(edited(2, ["a", "c", "d"]) == "c")
+precondition(edited(0, ["x"]) == "x")
+
+func merge(_ order: [String], _ latest: [String]) -> QueueDraft {
+    var draft = QueueDraft(["a", "b", "c"])
+    draft.order = order
+    draft.rebase(onto: latest)
+    return draft
+}
+precondition(merge(["a", "b", "c", "x"], ["a", "b", "c"]).order == ["a", "b", "c", "x"])
+precondition(merge(["a", "b", "c", "x"], ["b", "c"]).order == ["b", "c", "x"])
+precondition(merge(["a", "b", "c", "x"], ["b", "c", "a", "y"]).order == ["b", "c", "a", "y", "x"])
+precondition(merge(["a", "c"], ["b", "c", "a"]).order == ["c", "a"])
+precondition(merge(["c", "b", "a"], ["b", "c", "y"]).order == ["c", "b", "y"])
+precondition(!merge(["a", "b", "c", "x"], ["a", "b", "c", "x"]).changed)
+var clash = merge(["c", "b", "a"], ["b", "c", "a", "y"])
+precondition(clash.conflict != nil && clash.order == ["c", "b", "a"])
+var theirs = clash
+clash.resolve(keepingMine: true)
+precondition(clash.order == ["c", "b", "a", "y"] && clash.changed && clash.conflict == nil)
+theirs.resolve(keepingMine: false)
+precondition(theirs.order == ["b", "c", "a", "y"] && !theirs.changed)
+print("Queue edit checks passed")
+
+let evening = Receipt(task: "a", completedAt: "2026-12-21T04:30:00.123Z", actual: 45, planned: nil, sittings: 1, focusTitle: nil)
+let shown = evening.summary(locale: Locale(identifier: "en_US"), timeZone: pacific.timeZone)
+precondition(shown.hasPrefix("1m · Dec 20") && shown.contains("8:30"))
+print("History checks passed")

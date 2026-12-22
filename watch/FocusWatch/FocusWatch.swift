@@ -16,6 +16,7 @@ struct WristView: View {
     @StateObject private var alerts = TimerAlerts(identifier: "focus-watch-deadline")
     @AppStorage("faceDetails") private var faceDetails = false
     @State private var faceError = false
+    @State private var facePending = false
     @State private var settings = false
     @State private var email = ""
     @State private var password = ""
@@ -98,14 +99,6 @@ struct WristView: View {
                                 .disabled(!store.canControl || reading.action == nil || phase != .active)
                                 .accessibilityLabel(reading.action == nil ? reading.status : clock.actionName)
                                 .accessibilityValue(reading.digits)
-                                let ends = row.state.projection(at: tick.date)
-                                if let finish = ends.values.max(),
-                                   let id = row.state.current, let taskEnd = ends[id] {
-                                    VStack(spacing: 1) {
-                                        Text("Task · \(taskEnd, style: .time)")
-                                        if row.state.ids.count > 1 { Text("Session · \(finish, style: .time)") }
-                                    }.font(.caption2).foregroundStyle(.secondary)
-                                }
                             }
                             if store.message != Store.missingToken {
                                 HStack(spacing: 6) {
@@ -128,6 +121,16 @@ struct WristView: View {
                             } else {
                                 Text(store.working ? "Saving…" : "Task \(row.state.index + 1) of \(row.state.ids.count)")
                                     .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            TimelineView(.periodic(from: .now, by: 1)) { tick in
+                                let ends = row.state.projection(at: tick.date)
+                                if let finish = ends.values.max(),
+                                   let id = row.state.current, let taskEnd = ends[id] {
+                                    VStack(spacing: 1) {
+                                        Text("Task · \(taskEnd, style: .time)")
+                                        if row.state.ids.count > 1 { Text("Session · \(finish, style: .time)") }
+                                    }.font(.caption2).foregroundStyle(.secondary)
+                                }
                             }
                         }.multilineTextAlignment(.center).padding(.horizontal, 2)
                     }
@@ -170,7 +173,7 @@ struct WristView: View {
                         List((store.row?.state.recent ?? []).reversed()) { receipt in
                             VStack(alignment: .leading) {
                                 Text(store.receiptTitle(receipt)).privacySensitive()
-                                Text("\(receipt.actual / 60)m · \(receipt.completedAt.prefix(10))").font(.caption2)
+                                Text(receipt.summary()).font(.caption2)
                             }
                         }
                     }
@@ -194,7 +197,9 @@ struct WristView: View {
         .onChange(of: faceDetails, initial: true) { _, _ in updateFace() }
         .onChange(of: store.title) { _, _ in updateFace() }
         .onChange(of: store.row?.revision) { _, _ in updateFace() }
-        .onChange(of: store.signedIn) { _, _ in updateFace() }
+        .onChange(of: store.signedIn) { _, signedIn in
+            if signedIn { updateFace() } else { clearFace() }
+        }
         .onChange(of: store.alertPlan(enabled: wristAlerts), initial: true) { _, _ in
             Task { await alerts.apply(store.alertPlan(enabled: wristAlerts)) }
         }
@@ -202,7 +207,7 @@ struct WristView: View {
             guard phase == .active else { return }
             var firstRead = true
             await store.poll {
-                if firstRead && faceDetails { updateFace() }
+                if (firstRead || facePending) && faceDetails { updateFace() }
                 firstRead = false
                 await alerts.apply(store.alertPlan(enabled: wristAlerts))
             }
@@ -210,11 +215,17 @@ struct WristView: View {
     }
 
     private func updateFace() {
-        guard faceDetails, store.signedIn, let state = store.row?.state,
-              state.current != nil, !store.title.isEmpty else {
-            faceError = !Face.publish(nil)
+        guard faceDetails else { return clearFace() }
+        // Until the first sync succeeds, the saved snapshot is the best information.
+        guard store.signedIn, store.row != nil || store.synced else { return }
+        guard let state = store.row?.state, state.current != nil else { return clearFace() }
+        guard !store.title.isEmpty else {
+            // The title arrives after its row. Clear only if that read has failed.
+            facePending = store.fetching || store.working
+            if !facePending { clearFace() }
             return
         }
+        facePending = false
         let now = Date()
         let clock = state.timer
         let end = clock.end.map { Date(timeIntervalSince1970: $0 / 1000) }
@@ -224,5 +235,10 @@ struct WristView: View {
                             end: end, paused: reading.overtime ? "Time’s up" : reading.digits,
                             expires: expiry)
         faceError = !Face.publish(snapshot)
+    }
+
+    private func clearFace() {
+        facePending = false
+        faceError = !Face.publish(nil)
     }
 }
