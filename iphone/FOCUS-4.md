@@ -1,6 +1,6 @@
 # Focus 4.0 parity and rollout
 
-Focus 4.0 puts the daily iPhone timer in one native app. The web app, Mac app, and production Live Sync project stay in place. This branch does not deploy or publish.
+Focus 4.0 puts the daily iPhone timer in one native app. The production Live Sync project stays in place. Mac and web check a visible countdown about every 2 seconds so a pause from the phone is not stuck behind the idle 30 second poll. This branch does not deploy or publish.
 
 ## Daily features
 
@@ -46,7 +46,7 @@ None required. The app uses local Live Activities, local notifications, Keychain
 ## Rollback
 
 1. Delete the 4.0 build only if a return to Focus Live is required. Reinstall the previous Focus Live build with the same bundle id.
-2. The web app and Mac 3.2 are unchanged and can keep using the Live Sync row.
+2. Mac 3.2 can keep using the Live Sync row. A Mac build from before the faster countdown check still waits for its live notice or the 30 second poll.
 3. Do not delete the Live Sync row or Todoist tasks as part of rollback. History stored only on the phone is local to that install.
 
 ## Test hosts

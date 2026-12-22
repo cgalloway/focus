@@ -278,16 +278,37 @@ final class Store: ObservableObject {
     }
 
     func change(_ action: TimerAction, revision: Int) async {
-        await readTask?.value
-        guard !Task.isCancelled, !fetching, canControl, let original = row, original.revision == revision else { return }
-        working = true
-        defer { working = false }
-        do {
-            let saved = try await credentials()
-            let state = try original.state.changing(action, at: Date())
-            let updated = try await service.replace(original, with: state, login: saved)
-            try await apply(updated, saved: saved)
-        } catch { failure(error) }
+        var expected = revision
+        for attempt in 0..<4 {
+            await readTask?.value
+            guard !Task.isCancelled else { return }
+            // A poll that starts after the wait used to drop the tap, so the
+            // pause never reached the session until the person tapped again.
+            if fetching || !canControl {
+                try? await Task.sleep(for: .milliseconds(200))
+                continue
+            }
+            guard let original = row else { return }
+            if original.revision != expected {
+                let stillWanted = action == .extend || original.state.timer.primaryAction == action
+                guard stillWanted else { return }
+                expected = original.revision
+            }
+            working = true
+            do {
+                let saved = try await credentials()
+                let state = try original.state.changing(action, at: Date())
+                let updated = try await service.replace(original, with: state, login: saved)
+                try await apply(updated, saved: saved)
+                working = false
+                return
+            } catch {
+                working = false
+                failure(error)
+                guard attempt < 3 else { return }
+                await refresh()
+            }
+        }
     }
 
     // Done leaves the next timer paused for the Watch. The phone calls this

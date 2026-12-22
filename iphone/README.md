@@ -40,7 +40,7 @@ iOS Simulator HTTP to the mock needs App Transport Security relaxed on the built
 
 ## Limits
 
-The phone checks every five seconds during a countdown and backs off when idle or offline. Background refresh is opportunistic. Credentials stay in the device-only Keychain. No push entitlement is used.
+The phone checks every five seconds during a countdown and backs off when idle or offline. Mac and web keep counting from the shared deadline, and while that countdown is on screen they check the session about every 2 seconds so a pause from the phone shows up promptly. Background refresh is opportunistic. Credentials stay in the device-only Keychain. No push entitlement is used.
 
 A Mac or Watch change does not wake a sleeping phone. Reopen Focus or use the shortcut. Native completions write Live Sync receipts and, for Todoist tasks, a comment in the same form as Mac History. They do not write the older Todoist Focus Sync blob. Mac 3.2 continues to use the Live Sync row.
 

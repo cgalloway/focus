@@ -97,6 +97,17 @@ module.exports = async function testLive(browser, boot, base, task) {
     const history = await page.evaluate(() => loadFocusHistoryRecords());
     assert.equal(history.filter(r => r.content === 'Second').length,1);
   }
+  // Native pause omits end and owner. A follower that misses the live notice
+  // must still stop within a few seconds instead of counting until the idle poll.
+  const deadline = Date.now() + 480000;
+  const initial = row.state.timer.initial;
+  row = {...row, revision: row.revision + 1, state: {...row.state,
+    timer: {owner:'focus-native', end: deadline, initial, extra: 0, manual: false, idle: false, rest: false}}};
+  listeners.forEach(send => send());
+  await wait(a.page, () => timerRunning);
+  row = {...row, revision: row.revision + 1, state: {...row.state,
+    timer: {left: 450, initial, extra: 0, manual: false, idle: false, rest: false}}};
+  await a.page.waitForFunction(() => !timerRunning && timerSeconds === 450, null, {timeout: 5000});
   assert.deepEqual([...a.errors,...b.errors],[]);
   await a.ctx.close();
   await b.ctx.close();
