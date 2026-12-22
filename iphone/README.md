@@ -8,7 +8,7 @@ Requires iOS 17+. The Mac app does not need to be open.
 
 Four tabs: Focus, Tasks, History, and Settings.
 
-- Focus starts, pauses, resumes, resets, and adds five minutes. Done completes the current task, including in Todoist when a token is saved. Skip parks any remaining time and moves that task to the end. The next timer stays paused unless Auto-start next task is on.
+- Focus starts, pauses, resumes, resets, and adds five minutes. Done completes the current task, including in Todoist when a token is saved. Skip parks any remaining time and moves that task to the end. After Done, the next task starts when Auto-start next task is on, which is the default.
 - Duration uses a saved Focus plan, then the Todoist duration, otherwise 10 minutes. Plans are not given the 10-minute fallback when they are already set.
 - Tasks can add Todoist tasks by Today & overdue, Today, Overdue, Tomorrow, or All tasks, search, add today’s tasks, add the Weekly Planner filter, and add a Focus-only task. The current task can be changed from the session list. Swipe to remove and Edit to reorder.
 - When the saved session day is earlier than today, Focus asks whether to load today’s tasks or keep the current session.

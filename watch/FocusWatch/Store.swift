@@ -285,8 +285,23 @@ final class Store: ObservableObject {
         do {
             let saved = try await credentials()
             let state = try original.state.changing(action, at: Date())
-            row = try await service.replace(original, with: state, login: saved)
+            let updated = try await service.replace(original, with: state, login: saved)
+            try await apply(updated, saved: saved)
         } catch { failure(error) }
+    }
+
+    // Done leaves the next timer paused for the Watch. The phone calls this
+    // when Auto-start is on, and retries if a refresh lands in between.
+    func startIfReady() async {
+        for _ in 0..<4 {
+            await readTask?.value
+            guard let current = row, current.state.current != nil, !current.state.timer.rest,
+                  current.state.timer.end == nil, current.state.timer.overtime == nil else { return }
+            await change(.start, revision: current.revision)
+            if row?.state.timer.end != nil { return }
+            try? await Task.sleep(for: .milliseconds(400))
+            await refresh()
+        }
     }
 
     func choices() async throws -> [Choice] {

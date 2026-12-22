@@ -71,9 +71,8 @@ struct FocusRoot: View {
                                  shortBreak: Preferences.shortBreak, longBreak: Preferences.longBreak)
             }
         }
-        if row.state.timer.rest, Preferences.autoStart, let latest = store.row,
-           latest.state.current != nil, !latest.state.timer.rest {
-            await store.change(.start, revision: latest.revision)
+        if row.state.timer.rest, Preferences.autoStart {
+            await store.startIfReady()
         }
     }
 }
@@ -335,8 +334,8 @@ struct FocusScreen: View {
                     try? await store.revise(revision) { try $0.beginBreak() }
                 }
             }
-            if done, Preferences.autoStart, let latest = store.row, latest.state.current != nil, !latest.state.timer.rest {
-                await store.change(.start, revision: latest.revision)
+            if done, Preferences.autoStart {
+                await store.startIfReady()
             }
             await live.reconcile(allowStart: UserDefaults.standard.bool(forKey: "automaticIsland"))
         }
