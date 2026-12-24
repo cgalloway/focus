@@ -116,13 +116,32 @@ function createLiveSession({ client, user, read, apply, status, conflict, busy, 
       } finally { claiming = false; }
     });
   }
+  // A read that starts with the live notice can still see the previous
+  // revision. Check again shortly so a pause is not left until the idle poll.
+  function heard() {
+    const seen = revision;
+    Promise.resolve(refresh()).then(() => {
+      if (!closed && revision === seen) setTimeout(() => { if (!closed) refresh(); }, 400);
+    });
+  }
   const channel = client.channel('focus-' + user)
-    .on('postgres_changes',{event:'*',schema:'public',table,filter:'user_id=eq.'+user},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table,filter:'user_id=eq.'+user},heard)
     .subscribe(state => {
       online = state === 'SUBSCRIBED';
       refresh();
     });
-  const interval = setInterval(() => { if (!document.hidden) refresh(); },30000);
+  // A follower keeps counting from the shared deadline, so a missed pause
+  // stays visible until the next read. Check every 2 seconds while a
+  // countdown is on screen, and keep the 30 second check when idle.
+  let idleChecked = Date.now();
+  const interval = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const timer = read()?.timer;
+    const counting = !!(timer && (timer.end || timer.overtime));
+    if (!counting && Date.now() - idleChecked < 30000) return;
+    if (!counting) idleChecked = Date.now();
+    refresh();
+  }, 2000);
   refresh();
   return { changed, refresh, claim, close() {
     closed = true;

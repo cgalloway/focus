@@ -56,7 +56,7 @@ struct Session: Codable {
     var ids: [String]
     var index: Int
     var focusTitles: [String:String]?
-    let day: String
+    var day: String
     var parked: [String:Parked]
     var timer: ClockState
     var claimUntil: Double?
@@ -101,9 +101,12 @@ struct Session: Codable {
         if index >= ids.count - 1 { result.index = 0 }
         // The watch is a remote. Leave the next timer ready for the user
         // rather than assigning a running timer to a sleeping watch.
-        let saved = result.current.flatMap { result.parked[$0] }
+        let saved = result.current.flatMap { result.parked.removeValue(forKey: $0) }
         result.timer = ClockState(left: saved?.left ?? nextSeconds, initial: saved?.initial ?? nextSeconds,
                                   extra: saved?.extra ?? 0)
+        if done, timer.pendingBreak == id, breaks != nil {
+            result.timer.pendingBreak = id
+        }
         return result
     }
 }
@@ -274,6 +277,102 @@ extension Session {
             }
         }
         return result
+    }
+
+    static func fresh(account: String, now: Date = Date(), calendar: Calendar = .current) -> Session {
+        let parts = calendar.dateComponents([.year, .month, .day], from: now)
+        let day = String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
+        return Session(v: 1, account: account, ids: [], index: 0, focusTitles: [:], day: day,
+                       parked: [:], timer: ClockState(initial: 600))
+    }
+
+    // Owner devices write overtime when a running countdown reaches zero.
+    // Mirrors keep showing the shared deadline until that write arrives.
+    mutating func expire(at now: Date, pomodoro: Bool, shortBreak: Int, longBreak: Int) -> Bool {
+        guard let end = timer.end, timer.overtime == nil, !timer.rest,
+              end <= now.timeIntervalSince1970 * 1000 else { return false }
+        timer.overtime = end
+        timer.end = nil
+        timer.left = nil
+        if pomodoro, current != nil {
+            var plan = breaks ?? BreakPlan(completed: 0, short: shortBreak, long: longBreak)
+            plan.completed += 1
+            breaks = plan
+            timer.pendingBreak = current
+        }
+        return true
+    }
+
+    mutating func resetTimer() throws {
+        guard current != nil, !timer.rest, !locked(Date()), watchCommand == nil else { throw FocusError.changed }
+        timer.owner = nil
+        timer.end = nil
+        timer.overtime = nil
+        timer.left = timer.initial
+        timer.idle = false
+    }
+
+    mutating func select(_ next: Int, at now: Date) throws {
+        guard ids.indices.contains(next), next != index, !timer.rest, editable else { throw FocusError.changed }
+        if let id = current {
+            let left = timer.seconds(at: now)
+            if timer.overtime != nil || left <= 0 {
+                parked[id] = nil
+            } else if left < timer.initial || timer.extra > 0 {
+                parked[id] = Parked(left: left, initial: timer.initial, base: timer.initial - timer.extra, extra: timer.extra)
+            } else {
+                parked[id] = nil
+            }
+        }
+        index = next
+        let saved = current.flatMap { parked.removeValue(forKey: $0) }
+        let base = current.map(duration) ?? 600
+        let resume = saved.flatMap { ($0.base ?? $0.initial) == base && $0.left > 0 ? $0 : nil }
+        timer = ClockState(left: resume?.left ?? base, initial: resume?.initial ?? base, extra: resume?.extra ?? 0)
+    }
+
+    mutating func setDuration(_ seconds: Int, for id: String) throws {
+        guard ids.contains(id), (1...59940).contains(seconds), editable else { throw FocusError.changed }
+        var estimates = estimates ?? [:]
+        var plans = plans ?? [:]
+        estimates[id] = seconds
+        plans[id] = seconds
+        self.estimates = estimates
+        self.plans = plans
+        parked[id] = nil
+        if current == id, timer.end == nil, timer.overtime == nil {
+            timer.left = seconds
+            timer.initial = seconds
+            timer.extra = 0
+            timer.manual = true
+        }
+    }
+
+    mutating func beginBreak() throws {
+        guard timer.rest == false, let plan = breaks, timer.pendingBreak != nil else { throw FocusError.changed }
+        let length = plan.completed % 4 == 0 ? plan.long : plan.short
+        timer = ClockState(left: length, initial: length, rest: true, pendingBreak: timer.pendingBreak)
+    }
+
+    mutating func startBreak(at now: Date) throws {
+        guard timer.rest, timer.end == nil, let left = timer.left, left > 0 else { throw FocusError.changed }
+        timer.owner = "focus-native"
+        timer.end = now.timeIntervalSince1970 * 1000 + Double(left) * 1000
+        timer.left = nil
+    }
+
+    mutating func pauseBreak(at now: Date) throws {
+        guard timer.rest, timer.end != nil else { throw FocusError.changed }
+        timer.left = max(0, timer.seconds(at: now))
+        timer.end = nil
+        timer.owner = nil
+    }
+
+    mutating func finishBreak() throws {
+        guard timer.rest else { throw FocusError.changed }
+        timer.pendingBreak = nil
+        let base = current.map(duration) ?? 600
+        timer = ClockState(left: base, initial: base)
     }
 
     mutating func recordCompletion(at now: Date) {

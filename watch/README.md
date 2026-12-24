@@ -1,6 +1,6 @@
 # Focus Watch 1.0
 
-A standalone watchOS 11+ client for Focus 3.2. Designed for the 46 mm Series 10. No additional database setup is needed.
+A standalone watchOS 11+ client for Focus 4.0 on iPhone and Focus 3.2 on Mac. Designed for the 46 mm Series 10 and usable on 42 mm. No additional database setup is needed. The Watch signs in on its own and reads the same Live Sync row.
 
 ## Install on a paired Apple Watch
 

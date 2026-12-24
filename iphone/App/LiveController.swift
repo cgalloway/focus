@@ -21,7 +21,7 @@ final class LiveController: ObservableObject {
     func start(_ current: Snapshot) {
         guard LiveTimer.activities.isEmpty else { showing = true; return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            error = "Enable Live Activities for Focus Live in iPhone Settings."
+            error = "Enable Live Activities for Focus in iPhone Settings."
             return
         }
         do {

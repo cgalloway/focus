@@ -1,3 +1,7 @@
+## 3.2.1 — Faster pause sync from other devices
+
+- While a countdown is on screen, Focus checks Live Sync about every 2 seconds and re-reads shortly if a live notice still shows the previous revision, so a pause from the phone is not stuck behind the idle 30 second poll.
+
 ## 3.1.4 — Tomorrow in the Todoist picker
 
 - Choose Tomorrow in Add Todoist tasks to pick individual tasks for this session while keeping their original due dates.

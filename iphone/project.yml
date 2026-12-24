@@ -7,7 +7,7 @@ settings:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
     CURRENT_PROJECT_VERSION: 1
-    MARKETING_VERSION: "1.0"
+    MARKETING_VERSION: "4.0.0"
     CODE_SIGN_STYLE: Automatic
 targets:
   FocusLive:
@@ -26,7 +26,8 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Focus Live
+        CFBundleDisplayName: Focus
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         NSSupportsLiveActivities: true
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.carlgalloway.focus.live.refresh]

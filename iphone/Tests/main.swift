@@ -20,3 +20,5 @@ precondition(timer.pausedSeconds(sameTask:true) == nil)
 timer.rest = false
 timer.overtime = now.timeIntervalSince1970 * 1000
 precondition(timer.pausedSeconds(sameTask:true) == nil)
+precondition(FocusComment.text(actualSeconds: 90, plannedSeconds: 60) == "Focus: 2m actual vs 1m planned (+1m)")
+precondition(FocusComment.text(actualSeconds: 20, plannedSeconds: nil) == "Focus: 0m actual (no plan set)")
