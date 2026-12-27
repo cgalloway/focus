@@ -61,10 +61,10 @@
 	000000000000000000000003 = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000005; buildPhases = (000000000000000000000009,00000000000000000000000A,00000000000000000000000B,000000000000000000000033); buildRules = (); dependencies = (000000000000000000000034); name = FocusWatch; productName = FocusWatch; productReference = 000000000000000000000008; productType = "com.apple.product-type.application"; };
 	000000000000000000000004 = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000000C,00000000000000000000000D); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 	000000000000000000000005 = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000000F,000000000000000000000010); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-	000000000000000000000006 = {isa = PBXGroup; children = (000000000000000000000014,000000000000000000000015,000000000000000000000016,000000000000000000000017,000000000000000000000018); path = FocusWatch; sourceTree = "<group>"; };
+	000000000000000000000006 = {isa = PBXGroup; children = (000000000000000000000014,000000000000000000000015,000000000000000000000016,000000000000000000000017,000000000000000000000049,000000000000000000000018); path = FocusWatch; sourceTree = "<group>"; };
 	000000000000000000000007 = {isa = PBXGroup; children = (000000000000000000000008,000000000000000000000032); name = Products; sourceTree = "<group>"; };
 	000000000000000000000008 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FocusWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
-	000000000000000000000009 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000001E,00000000000000000000001F,000000000000000000000020,000000000000000000000021,000000000000000000000048); runOnlyForDeploymentPostprocessing = 0; };
+	000000000000000000000009 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000001E,00000000000000000000001F,000000000000000000000020,000000000000000000000021,000000000000000000000050,000000000000000000000048); runOnlyForDeploymentPostprocessing = 0; };
 	00000000000000000000000A = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 	00000000000000000000000B = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000022); runOnlyForDeploymentPostprocessing = 0; };
 	000000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusWatch.swift; sourceTree = "<group>"; };
@@ -75,7 +75,9 @@
 	000000000000000000000020 = {isa = PBXBuildFile; fileRef = 000000000000000000000016; };
 	000000000000000000000017 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Service.swift; sourceTree = "<group>"; };
 	000000000000000000000021 = {isa = PBXBuildFile; fileRef = 000000000000000000000017; };
-	000000000000000000000018 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		000000000000000000000018 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		000000000000000000000049 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notice.swift; sourceTree = "<group>"; };
+		000000000000000000000050 = {isa = PBXBuildFile; fileRef = 000000000000000000000049; };
 	000000000000000000000022 = {isa = PBXBuildFile; fileRef = 000000000000000000000018; };
 	00000000000000000000000C = {isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = watchos; WATCHOS_DEPLOYMENT_TARGET = 11.0; CLANG_ENABLE_MODULES = YES; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; ONLY_ACTIVE_ARCH = YES; }; };
 	00000000000000000000000F = {isa = XCBuildConfiguration; name = Debug; buildSettings = {

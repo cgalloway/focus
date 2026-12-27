@@ -29,11 +29,20 @@ enum Endpoints {
     static var testing: Bool { mockBase != nil }
     static var supabase: String { mockBase ?? "https://mjavqbfzscoaettdeoei.supabase.co" }
     static var todoist: String { mockBase.map { $0 + "/todoist" } ?? "https://api.todoist.com" }
+    static let publishableKey = "sb_publishable_RD09pcZOYeTn1CSWk8IrlQ_pSxKqj6f"
+    // Same Realtime publication the Mac and web apps already use. A mock base
+    // stays on the mock socket and never falls back to the production host.
+    static var realtime: String {
+        let base = supabase
+        if base.hasPrefix("https://") { return "wss://" + base.dropFirst(8) + "/realtime/v1/websocket" }
+        if base.hasPrefix("http://") { return "ws://" + base.dropFirst(7) + "/realtime/v1/websocket" }
+        return base + "/realtime/v1/websocket"
+    }
 }
 
 struct Service {
     private let project = Endpoints.supabase
-    private let key = "sb_publishable_RD09pcZOYeTn1CSWk8IrlQ_pSxKqj6f"
+    private let key = Endpoints.publishableKey
     var http = URLSession(configuration: .ephemeral)
 
     private func send(_ request: URLRequest, auth: Bool = false, todoist: Bool = false) async throws -> Data {

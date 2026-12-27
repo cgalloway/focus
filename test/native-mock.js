@@ -1,5 +1,6 @@
 // Local mock for native Focus test builds. Never points at production hosts.
 const http = require('http');
+const crypto = require('crypto');
 const user = '11111111-1111-4111-8111-111111111111';
 const tasks = [
   { id: 't1', content: 'Draft spring workshop outline', project_id: 'p1', checked: false, due: { date: '2026-12-21' }, duration: { amount: 25, unit: 'minute' }, labels: ['workshop'] },
@@ -39,6 +40,7 @@ const server = http.createServer(async (req, res) => {
     const body = JSON.parse(await read(req) || '{}');
     if (row) return send(res, 409, { message: 'exists' });
     row = { revision: 1, state: body.state };
+    notice();
     return send(res, 201, [row]);
   }
   if (url.pathname === '/rest/v1/focus_sessions' && req.method === 'PATCH') {
@@ -46,6 +48,7 @@ const server = http.createServer(async (req, res) => {
     const body = JSON.parse(await read(req) || '{}');
     if (!row || row.revision !== expected) return send(res, 200, []);
     row = { revision: body.revision, state: body.state };
+    notice();
     return send(res, 200, [row]);
   }
   if (url.pathname === '/todoist/api/v1/sync' && req.method === 'POST') {
@@ -82,6 +85,79 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/mock/state') return send(res, 200, { row, comments, open: tasks.filter(task => !task.checked).map(task => task.id) });
   send(res, 404, { error: 'not mocked' });
+});
+
+// Minimal Realtime socket so native clients can hear a row change without
+// waiting for the backup poll. This stays on the mock host only.
+const listeners = new Set();
+
+function frame(text) {
+  const payload = Buffer.from(text);
+  const header = payload.length < 126
+    ? Buffer.from([0x81, payload.length])
+    : Buffer.from([0x81, 126, payload.length >> 8, payload.length & 255]);
+  return Buffer.concat([header, payload]);
+}
+
+function notice() {
+  const message = frame(JSON.stringify({
+    topic: 'realtime:focus-11111111-1111-4111-8111-111111111111',
+    event: 'postgres_changes',
+    payload: { data: { type: 'UPDATE', table: 'focus_sessions' } },
+    ref: null
+  }));
+  for (const socket of listeners) {
+    if (socket.destroyed) { listeners.delete(socket); continue; }
+    socket.write(message, error => { if (error) listeners.delete(socket); });
+  }
+}
+
+function accept(socket, chunkState) {
+  socket.on('data', chunk => {
+    chunkState.buffer = Buffer.concat([chunkState.buffer, chunk]);
+    while (chunkState.buffer.length >= 2) {
+      const opcode = chunkState.buffer[0] & 0x0f;
+      const second = chunkState.buffer[1];
+      const masked = (second & 0x80) !== 0;
+      let length = second & 0x7f;
+      let offset = 2;
+      if (length === 126) {
+        if (chunkState.buffer.length < 4) return;
+        length = chunkState.buffer.readUInt16BE(2);
+        offset = 4;
+      }
+      const maskBytes = masked ? 4 : 0;
+      if (chunkState.buffer.length < offset + maskBytes + length) return;
+      const mask = masked ? chunkState.buffer.subarray(offset, offset + 4) : null;
+      const start = offset + maskBytes;
+      const payload = Buffer.from(chunkState.buffer.subarray(start, start + length));
+      if (mask) for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4];
+      chunkState.buffer = chunkState.buffer.subarray(start + length);
+      if (opcode === 8) { socket.end(); return; }
+      if (opcode !== 1) continue;
+      let body;
+      try { body = JSON.parse(payload.toString('utf8')); } catch { continue; }
+      if (body.event === 'phx_join' || body.event === 'heartbeat') {
+        socket.write(frame(JSON.stringify({
+          topic: body.topic, event: 'phx_reply', ref: body.ref,
+          payload: { status: 'ok', response: {} }
+        })));
+      }
+    }
+  });
+}
+
+server.on('upgrade', (req, socket) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  const key = req.headers['sec-websocket-key'];
+  if (url.pathname !== '/realtime/v1/websocket' || !key) { socket.destroy(); return; }
+  const acceptKey = crypto.createHash('sha1')
+    .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + acceptKey + '\r\n\r\n');
+  listeners.add(socket);
+  socket.on('error', () => listeners.delete(socket));
+  socket.on('close', () => listeners.delete(socket));
+  accept(socket, { buffer: Buffer.alloc(0) });
 });
 
 server.listen(8791, '127.0.0.1', () => console.log('native mock on 8791'));

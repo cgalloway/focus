@@ -19,6 +19,7 @@ targets:
       - ../watch/FocusWatch/Session.swift
       - ../watch/FocusWatch/Service.swift
       - ../watch/FocusWatch/Store.swift
+      - ../watch/FocusWatch/Notice.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.carlgalloway.focus.live

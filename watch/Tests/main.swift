@@ -69,8 +69,8 @@ var cadence = SyncCadence()
 for _ in 1...5 { precondition(cadence.delay(changed:false,running:false,failed:false) == 5) }
 precondition(cadence.delay(changed:false,running:false,failed:false) == 15)
 precondition(cadence.delay(changed:true,running:false,failed:false) == 5)
-for _ in 1...10 { precondition(cadence.delay(changed:false,running:true,failed:false) == 5) }
-for delay in [5,10,20,30,30] { precondition(cadence.delay(changed:false,running:false,failed:true) == delay) }
+for _ in 1...10 { precondition(cadence.delay(changed:false,running:true,failed:false) == 2) }
+for delay in [1,5,10,20,30] { precondition(cadence.delay(changed:false,running:false,failed:true) == delay) }
 precondition(cadence.delay(changed:false,running:false,failed:false) == 5)
 precondition(AlertPlan.decide(enabled:true,synced:false,timer:nil,now:now) == .keep)
 precondition(AlertPlan.decide(enabled:false,synced:false,timer:nil,now:now) == .cancel)
@@ -194,4 +194,13 @@ try moving.finishBreak()
 precondition(!moving.timer.rest && moving.current == "b")
 print("Session control checks passed")
 precondition(Endpoints.testing == false)
+precondition(Endpoints.realtime == "wss://mjavqbfzscoaettdeoei.supabase.co/realtime/v1/websocket")
+var counting = SyncCadence()
+precondition(counting.delay(changed: true, running: true, failed: false) == 2)
+precondition(counting.delay(changed: false, running: true, failed: false, live: true) == 5)
+precondition(counting.delay(changed: false, running: false, failed: false, live: true) == 30)
+var failing = SyncCadence()
+precondition(failing.delay(changed: false, running: true, failed: true) == 1)
+precondition(failing.delay(changed: false, running: true, failed: true) == 5)
+print("Sync cadence checks passed")
 
