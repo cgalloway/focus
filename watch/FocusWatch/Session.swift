@@ -175,14 +175,21 @@ struct SyncCadence {
     private var unchanged = 0
     private var failures = 0
 
-    mutating func delay(changed: Bool, running: Bool, failed: Bool) -> Int {
+    mutating func delay(changed: Bool, running: Bool, failed: Bool, live: Bool = false) -> Int {
         if failed {
             unchanged = 0
-            failures = min(failures + 1, 4)
-            return min(30, 5 << (failures - 1))
+            failures = min(failures + 1, 5)
+            // A brief Watch or phone network blip should retry immediately.
+            // Later failures still back off so a down host is not hammered.
+            if failures == 1 { return 1 }
+            return min(30, 5 << (failures - 2))
         }
         failures = 0
+        // A live notice carries the change. The backup read only covers a
+        // missed notice, and idle devices can wait longer between reads.
+        if live { return running ? 5 : 30 }
         unchanged = changed || running ? 0 : min(unchanged + 1, 6)
+        if running { return 2 }
         return unchanged >= 6 ? 15 : 5
     }
 }

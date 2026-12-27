@@ -18,7 +18,7 @@ Focus 4.0 puts the daily iPhone timer in one native app. The production Live Syn
 | Todoist completion comment | Yes | `Focus: …` text, no task title in the session row |
 | Live Activity, shortcut, local alert | Yes | No paid capability |
 | Dark mode and smaller phone layout | Yes | Timer controls scroll above the tab bar |
-| Watch session, Done, Skip, +5 | Yes | Watch stays a separate sign-in |
+| Watch session, Done, Skip, +5 | Yes | Watch stays a separate sign-in. Both apps hear the existing Live Sync notice and re-read the row. |
 | Mac 3.2 Live Sync fields | Yes | Revision writes keep optional state fields |
 
 ## Not in this native app
@@ -51,4 +51,4 @@ None required. The app uses local Live Activities, local notifications, Keychain
 
 ## Test hosts
 
-Run `node test/native-mock.js` and launch the simulator app with `FOCUS_MOCK_BASE=http://127.0.0.1:8791`. The mock accepts any email and password and serves fictional tasks. A launch without that variable uses production hosts.
+Run `node test/native-mock.js` and launch the simulator app with `FOCUS_MOCK_BASE=http://127.0.0.1:8791`. The mock accepts any email and password, serves fictional tasks, and sends a local Live Sync notice when the row changes. A launch without that variable uses production hosts.

@@ -52,7 +52,7 @@ struct WristView: View {
                             }.tint(mint).disabled(store.working || email.isEmpty || password.isEmpty)
                         }
                     }
-                } else if let row = store.row, row.state.current != nil, !store.title.isEmpty {
+                } else if let row = store.row, row.state.current != nil {
                     ScrollView {
                         VStack(spacing: 7) {
                             if store.message == Store.missingToken {
@@ -60,7 +60,7 @@ struct WristView: View {
                                     .font(.headline).tint(mint)
                             } else {
                                 Button { fullTitle = true } label: {
-                                    Text(store.title)
+                                    Text(store.title.isEmpty ? "Loading task…" : store.title)
                                         .font(.system(.headline, design: .serif))
                                         .foregroundStyle(.white)
                                         .lineLimit(2).minimumScaleFactor(0.82)

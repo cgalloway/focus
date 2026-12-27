@@ -149,7 +149,12 @@ final class Store: ObservableObject {
     }
 
     func refresh() async {
-        if let readTask { await readTask.value; return }
+        // A read that started before this call can still hold the previous
+        // revision. Wait for it, then read again so a pause is not hidden
+        // until the next poll.
+        while let existing = readTask {
+            await existing.value
+        }
         guard signedIn && !working else { return }
         let read = Task { @MainActor in
             defer { self.readTask = nil }
@@ -160,10 +165,32 @@ final class Store: ObservableObject {
         await read.value
     }
 
+    // The live notice can arrive while the previous revision is still the
+    // latest row the read can see. Check again shortly, matching Mac and web.
+    func heard() async {
+        let seen = row?.revision
+        await refresh()
+        guard row?.revision == seen else { return }
+        try? await Task.sleep(for: .milliseconds(400))
+        await refresh()
+    }
+
     func poll(afterRead: () async -> Void = {}) async {
         restoreLogin()
         var cadence = SyncCadence()
         var revision: Int?
+        let notice = SessionNotice()
+        let listening = Task { [weak self] in
+            await notice.run {
+                await self?.noticeLogin()
+            } changed: {
+                await self?.heard()
+            }
+        }
+        defer {
+            listening.cancel()
+            notice.stop()
+        }
         while !Task.isCancelled {
             var seconds = 5
             if signedIn {
@@ -174,11 +201,17 @@ final class Store: ObservableObject {
                 let running = (row?.state.timer.end ?? 0) > now.timeIntervalSince1970 * 1000
                 seconds = cadence.delay(changed: revision != row?.revision,
                                         running: running || row?.state.locked(now) == true,
-                                        failed: !synced)
+                                        failed: !synced,
+                                        live: notice.live)
                 revision = row?.revision
             }
             do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
         }
+    }
+
+    private func noticeLogin() async -> Login? {
+        guard signedIn else { return nil }
+        return try? await credentials()
     }
 
     func alertPlan(enabled: Bool) -> AlertPlan {
@@ -208,13 +241,22 @@ final class Store: ObservableObject {
         let now = Date()
         let isExpired = newRow?.state.timer.end.map { $0 <= now.timeIntervalSince1970 * 1000 } ?? false
         let titleDue = taskInfo != nil && now.timeIntervalSince(taskRead) >= 60
+        let titleMissing = taskInfo == nil || title.isEmpty
+        let titleRetry = titleMissing && now.timeIntervalSince(taskRead) >= 15
         let claimChanged = (message == FocusError.pending.rawValue) != (newRow?.state.locked(now) == true)
         if synced, row?.revision == newRow?.revision, !claimChanged, expired == isExpired {
-            guard titleDue, let id = newRow?.state.current, let token = saved.todoist else { return }
-            let info = try await service.task(id, token: token)
-            taskInfo = info
-            taskRead = Date()
-            if title != info.title { title = info.title }
+            guard titleDue || titleRetry, let id = newRow?.state.current, !id.hasPrefix("focus:"),
+                  let token = saved.todoist else { return }
+            do {
+                let info = try await service.task(id, token: token)
+                taskInfo = info
+                taskRead = Date()
+                if title != info.title { title = info.title }
+                if message == FocusError.todoist.rawValue || message == FocusError.missing.rawValue { message = "" }
+            } catch {
+                taskRead = Date()
+                if title.isEmpty { title = "Todoist task" }
+            }
             return
         }
         expired = isExpired
@@ -229,6 +271,7 @@ final class Store: ObservableObject {
         }
         if row?.state.current != newRow?.state.current || row?.state.account != newRow?.state.account {
             taskInfo = nil
+            taskRead = .distantPast
             if !title.isEmpty { title = "" }
         }
         // A confirmed empty session also cancels any alert left from a previous launch.
@@ -256,15 +299,26 @@ final class Store: ObservableObject {
                 message = Self.missingToken
                 return
             }
-            if verified != state.account {
-                try await service.checkAccount(state.account,token:token)
-                verified = state.account
-            }
-            if taskInfo == nil || titleDue {
-                taskInfo = try await service.task(id,token:token)
+            do {
+                if verified != state.account {
+                    try await service.checkAccount(state.account,token:token)
+                    verified = state.account
+                }
+                if taskInfo == nil || titleDue || title.isEmpty {
+                    taskInfo = try await service.task(id,token:token)
+                    taskRead = Date()
+                }
+                if let taskInfo, title != taskInfo.title { title = taskInfo.title }
+            } catch {
+                // The shared row is already applied. A Todoist miss must not
+                // hide the timer or mark the whole session unsynced.
                 taskRead = Date()
+                if title.isEmpty { title = "Todoist task" }
+                message = (error as? FocusError)?.rawValue ?? FocusError.todoist.rawValue
+                synced = true
+                fresh = true
+                return
             }
-            if let taskInfo, title != taskInfo.title { title = taskInfo.title }
         }
         message = state.locked(Date()) ? FocusError.pending.rawValue : ""
         synced = true

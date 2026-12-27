@@ -28,7 +28,7 @@ jobs:
         run: |
           test -s iphone/FocusLive.xcodeproj/project.pbxproj
           test -s watch/FocusWatch.xcodeproj/project.pbxproj
-          for source in Store Session Service FocusWatch; do
+          for source in Store Session Service Notice FocusWatch; do
             test -s "watch/FocusWatch/$source.swift"
           done
           test -s iphone/App/Info.plist
