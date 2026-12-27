@@ -20,19 +20,25 @@ jobs:
         run: |
           command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           xcodegen generate
-      - name: Build iPhone app and Live Activity
+      - name: Build iPhone app, Watch companion, and Live Activity
         working-directory: iphone
         run: |
-          xcodebuild -project FocusLive.xcodeproj -scheme FocusLive -destination 'generic/platform=iOS' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project FocusLive.xcodeproj -scheme FocusLive \
+            -destination 'generic/platform=iOS Simulator' -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO build
       - name: Verify both projects and shared sources
         run: |
           test -s iphone/FocusLive.xcodeproj/project.pbxproj
           test -s watch/FocusWatch.xcodeproj/project.pbxproj
-          for source in Store Session Service Notice FocusWatch; do
+          for source in Store Session Service Notice Bridge FocusWatch; do
             test -s "watch/FocusWatch/$source.swift"
           done
+          test -s watch/FocusWatch/Companion.entitlements
+          test -s watch/Launcher/Companion.entitlements
           test -s iphone/App/Info.plist
           test -s iphone/Widget/Info.plist
+          test -s watch/FocusWatch/Companion-Info.plist
+          test -s watch/Launcher/Companion-Info.plist
       - uses: actions/upload-artifact@v4
         with:
           name: FocusLive-source

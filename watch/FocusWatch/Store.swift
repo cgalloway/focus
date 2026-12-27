@@ -92,8 +92,34 @@ final class Store: ObservableObject {
             login = saved
             signedIn = true
             try await pull(saved)
+            #if canImport(WatchConnectivity) && os(iOS)
+            FocusBridge.shared.pushLogin()
+            #endif
         } catch { failure(error) }
     }
+
+    // Watch receives these credentials from the paired phone. Live Sync remains
+    // the source of truth for the shared session row.
+    func acceptLogin(_ saved: Login) async {
+        if working { return }
+        if let current = login,
+           current.user.id == saved.user.id,
+           current.access_token == saved.access_token,
+           current.refresh_token == saved.refresh_token,
+           current.todoist == saved.todoist { return }
+        working = true
+        defer { working = false }
+        do {
+            try Vault.save(saved)
+            login = saved
+            signedIn = true
+            verified = nil
+            synced = false
+            try await pull(saved)
+        } catch { failure(error) }
+    }
+
+    func exportLogin() -> Login? { login }
 
     // Verify before replacing a working token. A poll for the same revision
     // must still resolve the title immediately after connecting.
@@ -117,6 +143,9 @@ final class Store: ObservableObject {
         synced = false
         do { try await apply(latest, saved: saved) }
         catch { failure(error) }
+        #if canImport(WatchConnectivity) && os(iOS)
+        FocusBridge.shared.pushLogin()
+        #endif
     }
 
     func disconnect() async {
@@ -138,6 +167,9 @@ final class Store: ObservableObject {
             message = ""
             fresh = false
             signedIn = false
+            #if canImport(WatchConnectivity) && os(iOS)
+            FocusBridge.shared.clearWatchLogin()
+            #endif
         } catch { failure(error) }
     }
 

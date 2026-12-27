@@ -16,15 +16,15 @@ Four tabs: Focus, Tasks, History, and Settings.
 - Settings holds Live Sync, the Todoist token, Pomodoro breaks, auto-start, sound, haptics, Lock Screen display, deadline alerts, and appearance.
 - Live Activities, the Show Focus Timer shortcut, and deadline alerts remain. They do not need a paid Apple Developer capability.
 
-Watch actions still leave the next timer paused. Auto-start and Pomodoro run on the iPhone after a phone completion.
+The paired Watch app receives Live Sync credentials from the phone over WatchConnectivity. Live Sync remains the source of truth for the shared session. Watch actions still leave the next timer paused. Auto-start and Pomodoro run on the iPhone after a phone completion.
 
 ## Install from a Git checkout
 
-1. Keep the `iphone` and `watch` folders together. The iPhone target compiles the Watch session, service, and store.
+1. Keep the `iphone` and `watch` folders together. The iPhone project embeds the Watch app and watch-face complication.
 2. Install XcodeGen and run `cd iphone && xcodegen generate`.
-3. Open `iphone/FocusLive.xcodeproj`. Select the FocusLive and FocusWidget targets, choose automatic signing and your Personal Team. Keep `com.carlgalloway.focus.live` and `com.carlgalloway.focus.live.widget` when updating an existing install.
-4. Select the FocusLive scheme and your unlocked iPhone. Enable Developer Mode if asked and press Command-R. A free Personal Team install typically needs renewal every seven days.
-5. Sign in with the Focus Live Sync email and password, then add the Todoist API token. Create a session if this account does not have one yet, and add tasks.
+3. Open `iphone/FocusLive.xcodeproj`. Select FocusLive, FocusWidget, FocusWatch, and FocusLauncher, choose automatic signing and your Personal Team. Keep `com.carlgalloway.focus.live`, `.widget`, `.watch`, and `.watch.launcher` when updating.
+4. Select the FocusLive scheme and your unlocked iPhone. Enable Developer Mode if asked and press Command-R. The Watch app installs with the phone. A free Personal Team install typically needs renewal every seven days.
+5. Sign in with the Focus Live Sync email and password, then add the Todoist API token. Create a session if this account does not have one yet, and add tasks. Keep the unlocked Watch nearby so it can receive the sign-in.
 
 ## Test builds
 

@@ -11,6 +11,9 @@ struct FocusWatch: App {
 
 struct WristView: View {
     @ObservedObject var store: Store
+    #if canImport(WatchConnectivity)
+    @ObservedObject private var bridge = FocusBridge.shared
+    #endif
     @Environment(\.scenePhase) private var phase
     @AppStorage("wristAlerts") private var wristAlerts = false
     @StateObject private var alerts = TimerAlerts(identifier: "focus-watch-deadline")
@@ -18,9 +21,6 @@ struct WristView: View {
     @State private var faceError = false
     @State private var facePending = false
     @State private var settings = false
-    @State private var email = ""
-    @State private var password = ""
-    @State private var token = ""
     @State private var linking = false
     @State private var fullTitle = false
     private let mint = Color(red: 0.64, green: 0.89, blue: 0.74)
@@ -32,26 +32,11 @@ struct WristView: View {
                     Text("TEST · mock").font(.caption2).foregroundStyle(.orange)
                 }
                 if !store.signedIn {
-                    ScrollView {
-                        VStack(spacing:8) {
-                            Image(systemName: "timer").foregroundStyle(mint).font(.title2)
-                            Text("Live Sync").font(.system(.title3, design: .serif))
-                            Text("Add a Todoist token to see task names.").font(.caption2).foregroundStyle(.secondary)
-                            TextField("Focus email",text:$email)
-                                .textContentType(.emailAddress)
-                            SecureField("Password",text:$password)
-                            SecureField("Todoist token (optional)",text:$token)
-                            if !store.message.isEmpty { Text(store.message).font(.caption) }
-                            Button("Sign in") {
-                                Task {
-                                    await store.signIn(email:email.trimmingCharacters(in:.whitespacesAndNewlines),
-                                                       password:password, token:token.trimmingCharacters(in:.whitespacesAndNewlines))
-                                    password = ""
-                                    token = ""
-                                }
-                            }.tint(mint).disabled(store.working || email.isEmpty || password.isEmpty)
-                        }
-                    }
+                    #if canImport(WatchConnectivity)
+                    WristSignIn(store: store, nearby: bridge.reachable, mint: mint)
+                    #else
+                    WristSignIn(store: store, nearby: false, mint: mint)
+                    #endif
                 } else if let row = store.row, row.state.current != nil {
                     ScrollView {
                         VStack(spacing: 7) {
@@ -177,12 +162,7 @@ struct WristView: View {
                     Text(faceError ? "Can’t share with the watch face. Check Keychain signing." : "Show the last synced task and time. Open Focus to refresh.")
                         .font(.caption2)
                     NavigationLink("Recent History") {
-                        List((store.row?.state.recent ?? []).reversed()) { receipt in
-                            VStack(alignment: .leading) {
-                                Text(store.receiptTitle(receipt)).privacySensitive()
-                                Text(receipt.summary()).font(.caption2)
-                            }
-                        }
+                        WristHistory(store: store)
                     }
                     Toggle("Timer alert", isOn: $wristAlerts)
                     Text(alerts.message.isEmpty ? "Uses the last timer seen on this watch." : alerts.message).font(.caption2)
@@ -200,6 +180,12 @@ struct WristView: View {
                 }.navigationTitle("Settings")
                 }
             }
+        }
+        .onAppear {
+            #if canImport(WatchConnectivity)
+            FocusBridge.shared.attach(store)
+            FocusBridge.shared.start()
+            #endif
         }
         .onChange(of: faceDetails, initial: true) { _, _ in updateFace() }
         .onChange(of: store.title) { _, _ in updateFace() }
@@ -247,5 +233,59 @@ struct WristView: View {
     private func clearFace() {
         facePending = false
         faceError = !Face.publish(nil)
+    }
+}
+
+struct WristSignIn: View {
+    @ObservedObject var store: Store
+    let nearby: Bool
+    let mint: Color
+    @State private var email = ""
+    @State private var password = ""
+    @State private var token = ""
+    @State private var manual = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                Image(systemName: "timer").foregroundStyle(mint).font(.title2)
+                Text("Live Sync").font(.system(.title3, design: .serif))
+                Text("Sign in on iPhone. Focus keeps the shared session in Live Sync.")
+                    .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(nearby ? "Waiting for iPhone…" : "Open Focus on iPhone nearby.")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Toggle("Sign in on Watch", isOn: $manual)
+                if manual {
+                    Text("Use this only if the phone is unavailable.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    TextField("Focus email", text: $email)
+                        .textContentType(.emailAddress)
+                    SecureField("Password", text: $password)
+                    SecureField("Todoist token (optional)", text: $token)
+                    Button("Sign in") {
+                        Task {
+                            await store.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines),
+                                               password: password,
+                                               token: token.trimmingCharacters(in: .whitespacesAndNewlines))
+                            password = ""
+                            token = ""
+                        }
+                    }.tint(mint).disabled(store.working || email.isEmpty || password.isEmpty)
+                }
+                if !store.message.isEmpty { Text(store.message).font(.caption) }
+            }
+        }
+    }
+}
+
+struct WristHistory: View {
+    @ObservedObject var store: Store
+    var body: some View {
+        List((store.row?.state.recent ?? []).reversed()) { receipt in
+            VStack(alignment: .leading) {
+                Text(store.receiptTitle(receipt)).privacySensitive()
+                Text(receipt.summary()).font(.caption2)
+            }
+        }
     }
 }

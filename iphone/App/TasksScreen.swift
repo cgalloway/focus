@@ -195,6 +195,9 @@ struct SettingsScreen: View {
     @ObservedObject private var store = LiveController.shared.store
     @ObservedObject private var live = LiveController.shared
     @ObservedObject private var alerts = LiveController.shared.alerts
+    #if canImport(WatchConnectivity)
+    @ObservedObject private var bridge = FocusBridge.shared
+    #endif
     @AppStorage("timerAlerts") private var wantsAlerts = false
     @AppStorage("automaticIsland") private var automatic = false
     @AppStorage("pomodoro") private var pomodoro = false
@@ -212,6 +215,14 @@ struct SettingsScreen: View {
                 Section("Account") {
                     LabeledContent("Live Sync", value: store.synced ? "Live" : (store.message.isEmpty ? "Checking" : store.message))
                     LabeledContent("Todoist", value: store.hasToken ? "Connected" : "Not connected")
+                    #if canImport(WatchConnectivity)
+                    LabeledContent("Apple Watch", value: bridge.reachable ? "Nearby" : "Not nearby")
+                    if !bridge.status.isEmpty {
+                        Text(bridge.status).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Button("Send sign-in to Watch") { bridge.pushLogin() }
+                        .disabled(!store.signedIn)
+                    #endif
                     Button(store.hasToken ? "Update Todoist token" : "Connect Todoist") { linking = true }
                     Button("Sign out", role: .destructive) {
                         Task {
