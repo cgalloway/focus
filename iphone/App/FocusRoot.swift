@@ -39,9 +39,17 @@ struct FocusRoot: View {
                     .background(Color.orange).foregroundStyle(.black)
             }
         }
+        .onAppear {
+            #if canImport(WatchConnectivity)
+            FocusBridge.shared.start()
+            #endif
+        }
         .task(id: phase) {
             if phase == .background { live.scheduleCheck() }
             guard phase == .active else { return }
+            #if canImport(WatchConnectivity)
+            FocusBridge.shared.start()
+            #endif
             await store.poll {
                 history.importReceipts(store.row?.state.recent ?? [], title: store.receiptTitle)
                 await live.reconcileForeground()
@@ -107,7 +115,12 @@ struct SignInScreen: View {
                                            password: password,
                                            token: token.trimmingCharacters(in: .whitespacesAndNewlines))
                         password = ""
-                        if store.signedIn { try? await store.prepareSession() }
+                        if store.signedIn {
+                            try? await store.prepareSession()
+                            #if canImport(WatchConnectivity)
+                            FocusBridge.shared.pushLogin()
+                            #endif
+                        }
                     }
                 }.disabled(store.working || email.isEmpty || password.isEmpty)
             }

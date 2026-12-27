@@ -18,7 +18,7 @@ Focus 4.0 puts the daily iPhone timer in one native app. The production Live Syn
 | Todoist completion comment | Yes | `Focus: …` text, no task title in the session row |
 | Live Activity, shortcut, local alert | Yes | No paid capability |
 | Dark mode and smaller phone layout | Yes | Timer controls scroll above the tab bar |
-| Watch session, Done, Skip, +5 | Yes | Watch stays a separate sign-in. Both apps hear the existing Live Sync notice and re-read the row. |
+| Watch session, Done, Skip, +5 | Yes | Watch installs from the iPhone app. Sign in on iPhone; WatchConnectivity sends credentials. Live Sync remains the shared session. |
 | Mac 3.2 Live Sync fields | Yes | Revision writes keep optional state fields |
 
 ## Not in this native app
@@ -28,8 +28,8 @@ Focus 4.0 puts the daily iPhone timer in one native app. The production Live Syn
 - Mac compact bar and idle pause.
 - A separate Focus goal chip. Duration on the timer sets the plan used for comments and History.
 - The Focus Live queue-conflict chooser. A stale edit is rejected and the list reloads on the next refresh.
-- WatchConnectivity or typing the Watch password on the phone. The Watch signs in on its own.
 - Physical-device, Lock Screen, and seven-day Personal Team renewal checks. Those need the installed phone and Watch.
+- WatchConnectivity while the Watch is unpaired or far away. Sign in on the Watch manually only when the phone cannot deliver credentials.
 
 ## Paid Apple capabilities
 
@@ -41,7 +41,7 @@ None required. The app uses local Live Activities, local notifications, Keychain
 2. Install Focus 4.0 over Focus Live. The bundle id is the same, so the existing Live Sync sign-in can remain.
 3. Add the Todoist token if this phone does not already have one.
 4. Confirm Settings shows Live Sync and the same task the Mac or Watch shows.
-5. Keep using the Watch app with its existing bundle id.
+5. Install the paired Watch app from the iPhone Focus build. Sign in once on the phone; the Watch receives credentials when it is nearby. The older watch-only `com.cgalloway.focus.wrist` install can stay until you switch.
 
 ## Rollback
 
