@@ -216,12 +216,12 @@ struct SettingsScreen: View {
                     LabeledContent("Live Sync", value: store.synced ? "Live" : (store.message.isEmpty ? "Checking" : store.message))
                     LabeledContent("Todoist", value: store.hasToken ? "Connected" : "Not connected")
                     #if canImport(WatchConnectivity)
-                    LabeledContent("Apple Watch", value: bridge.reachable ? "Nearby" : "Not nearby")
+                    LabeledContent("Apple Watch", value: bridge.watchLabel)
                     if !bridge.status.isEmpty {
                         Text(bridge.status).font(.footnote).foregroundStyle(.secondary)
                     }
                     Button("Send sign-in to Watch") { bridge.pushLogin() }
-                        .disabled(!store.signedIn)
+                        .disabled(!store.signedIn || !bridge.watchAppInstalled)
                     #endif
                     Button(store.hasToken ? "Update Todoist token" : "Connect Todoist") { linking = true }
                     Button("Sign out", role: .destructive) {

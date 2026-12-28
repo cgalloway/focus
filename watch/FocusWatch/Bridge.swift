@@ -8,12 +8,22 @@ import WatchConnectivity
 final class FocusBridge: NSObject, ObservableObject {
     static let shared = FocusBridge()
     @Published private(set) var reachable = false
+    @Published private(set) var paired = false
+    @Published private(set) var watchAppInstalled = false
     @Published private(set) var status = ""
 
     private var activated = false
 
     #if os(iOS)
     private var store: Store { LiveController.shared.store }
+    var watchLabel: String {
+        guard WCSession.isSupported() else { return "Unavailable" }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return "Connecting" }
+        if !session.isPaired { return "Not paired" }
+        if !session.isWatchAppInstalled { return "Not installed" }
+        return session.isReachable ? "Nearby" : "Installed"
+    }
     #else
     private weak var store: Store?
     func attach(_ store: Store) { self.store = store }
@@ -30,7 +40,7 @@ final class FocusBridge: NSObject, ObservableObject {
             session.activate()
             activated = true
         }
-        reachable = session.isReachable
+        refreshSessionState(session)
         #if os(iOS)
         pushLogin()
         #endif
@@ -40,7 +50,19 @@ final class FocusBridge: NSObject, ObservableObject {
     func pushLogin() {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
-        guard session.activationState == .activated else { return }
+        guard session.activationState == .activated else {
+            status = "WatchConnectivity is still connecting."
+            return
+        }
+        refreshSessionState(session)
+        guard session.isPaired else {
+            status = "No Apple Watch is paired with this iPhone."
+            return
+        }
+        guard session.isWatchAppInstalled else {
+            status = "Watch app is not installed. Rebuild FocusLive onto the paired iPhone so Watch/FocusWatch.app installs with it."
+            return
+        }
         guard let login = store.exportLogin() else {
             clearWatchLogin()
             return
@@ -62,6 +84,8 @@ final class FocusBridge: NSObject, ObservableObject {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated else { return }
+        refreshSessionState(session)
+        guard session.isWatchAppInstalled else { return }
         let message: [String: Any] = ["kind": "logout"]
         if session.isReachable {
             session.sendMessage(message, replyHandler: nil) { _ in }
@@ -78,6 +102,14 @@ final class FocusBridge: NSObject, ObservableObject {
         }
     }
     #endif
+
+    private func refreshSessionState(_ session: WCSession) {
+        reachable = session.isReachable
+        #if os(iOS)
+        paired = session.isPaired
+        watchAppInstalled = session.isWatchAppInstalled
+        #endif
+    }
 
     private func apply(_ message: [String: Any]) {
         guard let kind = message["kind"] as? String else { return }
@@ -99,7 +131,7 @@ final class FocusBridge: NSObject, ObservableObject {
 extension FocusBridge: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         Task { @MainActor in
-            reachable = session.isReachable
+            refreshSessionState(session)
             if let error {
                 status = error.localizedDescription
                 return
@@ -117,11 +149,18 @@ extension FocusBridge: WCSessionDelegate {
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         session.activate()
     }
+
+    nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+        Task { @MainActor in
+            refreshSessionState(session)
+            if session.isWatchAppInstalled { pushLogin() }
+        }
+    }
     #endif
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor in
-            reachable = session.isReachable
+            refreshSessionState(session)
             #if os(iOS)
             if session.isReachable { pushLogin() }
             #endif

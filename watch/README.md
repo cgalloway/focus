@@ -1,6 +1,6 @@
 # Focus Watch
 
-The daily Watch client ships inside the iPhone Focus app (`iphone/FocusLive.xcodeproj`). Bundle identifiers are `com.carlgalloway.focus.live.watch` and `com.carlgalloway.focus.live.watch.launcher`. Sign in on the phone; WatchConnectivity delivers credentials when the Watch is nearby. Live Sync remains the shared session.
+The daily Watch client ships inside the iPhone Focus app (`iphone/FocusLive.xcodeproj`). Bundle identifiers are `com.carlgalloway.focus.live.watchkitapp` and `com.carlgalloway.focus.live.watchkitapp.launcher` (Apple requires the `.watchkitapp` suffix for companion Watch apps). Sign in on the phone; WatchConnectivity delivers credentials when the Watch is nearby. Live Sync remains the shared session.
 
 The older watch-only project in this folder (`FocusWatch.xcodeproj`, `com.cgalloway.focus.wrist`) is kept for transitional Personal Team installs and CI. Prefer the combined iPhone build for new installs.
 

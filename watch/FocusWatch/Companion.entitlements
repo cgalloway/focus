@@ -5,7 +5,7 @@
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-		<string>$(AppIdentifierPrefix)com.carlgalloway.focus.live.watch.face</string>
+		<string>$(AppIdentifierPrefix)com.carlgalloway.focus.live.watchkitapp.face</string>
 	</array>
 </dict>
 </plist>

@@ -22,8 +22,8 @@ The paired Watch app receives Live Sync credentials from the phone over WatchCon
 
 1. Keep the `iphone` and `watch` folders together. The iPhone project embeds the Watch app and watch-face complication.
 2. Install XcodeGen and run `cd iphone && xcodegen generate`.
-3. Open `iphone/FocusLive.xcodeproj`. Select FocusLive, FocusWidget, FocusWatch, and FocusLauncher, choose automatic signing and your Personal Team. Keep `com.carlgalloway.focus.live`, `.widget`, `.watch`, and `.watch.launcher` when updating.
-4. Select the FocusLive scheme and your unlocked iPhone. Enable Developer Mode if asked and press Command-R. The Watch app installs with the phone. A free Personal Team install typically needs renewal every seven days.
+3. Open `iphone/FocusLive.xcodeproj`. Select FocusLive, FocusWidget, FocusWatch, and FocusLauncher, choose automatic signing and your Personal Team. Keep `com.carlgalloway.focus.live`, `.widget`, `.watchkitapp`, and `.watchkitapp.launcher` when updating. Delete any older `com.carlgalloway.focus.live.watch` install from the Watch before the first Command-R.
+4. Select the FocusLive scheme and your unlocked iPhone. Enable Developer Mode if asked and press Command-R. The Watch app embeds at `FocusLive.app/Watch/FocusWatch.app` and installs with the phone. A free Personal Team install typically needs renewal every seven days.
 5. Sign in with the Focus Live Sync email and password, then add the Todoist API token. Create a session if this account does not have one yet, and add tasks. Keep the unlocked Watch nearby so it can receive the sign-in.
 
 ## Test builds

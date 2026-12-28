@@ -41,7 +41,7 @@ None required. The app uses local Live Activities, local notifications, Keychain
 2. Install Focus 4.0 over Focus Live. The bundle id is the same, so the existing Live Sync sign-in can remain.
 3. Add the Todoist token if this phone does not already have one.
 4. Confirm Settings shows Live Sync and the same task the Mac or Watch shows.
-5. Install the paired Watch app from the iPhone Focus build. Sign in once on the phone; the Watch receives credentials when it is nearby. The older watch-only `com.cgalloway.focus.wrist` install can stay until you switch.
+5. Install the paired Watch app from the iPhone Focus build (`FocusLive.app/Watch/FocusWatch.app`, bundle id `com.carlgalloway.focus.live.watchkitapp`). Sign in once on the phone; the Watch receives credentials when it is nearby. Remove any older `com.carlgalloway.focus.live.watch` or watch-only `com.cgalloway.focus.wrist` install before relying on WatchConnectivity.
 
 ## Rollback
 
