@@ -21,7 +21,7 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>FaceGroup</key>
-	<string>$(AppIdentifierPrefix)com.carlgalloway.focus.live.watch.face</string>
+	<string>$(AppIdentifierPrefix)com.carlgalloway.focus.live.watchkitapp.face</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
