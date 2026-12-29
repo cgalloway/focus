@@ -44,17 +44,22 @@ struct FocusRoot: View {
             FocusBridge.shared.start()
             #endif
         }
-        .task(id: phase) {
-            if phase == .background { live.scheduleCheck() }
-            guard phase == .active else { return }
-            #if canImport(WatchConnectivity)
-            FocusBridge.shared.start()
-            #endif
-            await store.poll {
-                history.importReceipts(store.row?.state.recent ?? [], title: store.receiptTitle)
-                await live.reconcileForeground()
-                await expireIfNeeded()
+        .task(id: phase == .active) {
+            if phase == .active {
+                #if canImport(WatchConnectivity)
+                FocusBridge.shared.start()
+                #endif
+                await store.poll {
+                    history.importReceipts(store.row?.state.recent ?? [], title: store.receiptTitle)
+                    await live.reconcileForeground()
+                    await expireIfNeeded()
+                }
+                return
             }
+            guard store.signedIn else { return }
+            // Stay on Live Sync for the brief background execution window so a
+            // Mac pause can update the Live Activity before iOS suspends Focus.
+            await live.syncWhileBackgrounded()
         }
     }
 

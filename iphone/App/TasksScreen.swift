@@ -212,7 +212,7 @@ struct SettingsScreen: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Account") {
+                Section {
                     LabeledContent("Live Sync", value: store.synced ? "Live" : (store.message.isEmpty ? "Checking" : store.message))
                     LabeledContent("Todoist", value: store.hasToken ? "Connected" : "Not connected")
                     #if canImport(WatchConnectivity)
@@ -233,6 +233,10 @@ struct SettingsScreen: View {
                             await live.hide()
                         }
                     }
+                } header: {
+                    Text("Account")
+                } footer: {
+                    Text("Mac and Watch timer changes reach this phone while Focus is open. After you leave Focus, iOS may refresh Live Sync for a short time, then only when it grants a background refresh or you reopen the app. Instant Lock Screen updates from another device need Apple push, which this Personal Team build does not use.")
                 }
                 Section("Timer") {
                     Toggle("Pomodoro breaks", isOn: $pomodoro)
