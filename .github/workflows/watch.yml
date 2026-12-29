@@ -1,5 +1,5 @@
 name: Focus Watch
-# Retrigger macOS CI after hosted-runner acquisition failures (retry).
+# Retrigger macOS CI after hosted-runner acquisition failures (retry for PR 41).
 on:
   pull_request:
     paths: ['watch/**', '.github/workflows/watch.yml']

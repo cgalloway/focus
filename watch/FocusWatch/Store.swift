@@ -571,6 +571,7 @@ struct TodoistConnection: View {
     @State private var token = ""
     @State private var error = ""
     @State private var checking = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         ScrollView {
@@ -581,29 +582,41 @@ struct TodoistConnection: View {
                 SecureField("Todoist API token", text: $token)
                     #if os(iOS)
                     .textFieldStyle(.roundedBorder).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .onSubmit { focused = false; connect() }
                     #endif
                 if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.orange) }
                 Button {
-                    checking = true
-                    error = ""
-                    Task {
-                        defer { checking = false }
-                        do {
-                            try await store.connectTodoist(token.trimmingCharacters(in: .whitespacesAndNewlines))
-                            token = ""
-                            connected()
-                        } catch {
-                            self.error = (error as? FocusError) == .todoist
-                                ? "Check the token and use the same Todoist account as Focus."
-                                : (error as? FocusError)?.rawValue ?? FocusError.network.rawValue
-                        }
-                    }
+                    focused = false
+                    connect()
                 } label: {
                     Text(checking ? "Checking…" : "Connect").frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent)
                     .disabled(checking || store.working || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }.padding(.horizontal, 4)
-        }.navigationTitle("Todoist")
+        }
+        .navigationTitle("Todoist")
+        #if os(iOS)
+        .focusKeyboardDismiss()
+        #endif
+    }
+
+    private func connect() {
+        checking = true
+        error = ""
+        Task {
+            defer { checking = false }
+            do {
+                try await store.connectTodoist(token.trimmingCharacters(in: .whitespacesAndNewlines))
+                token = ""
+                connected()
+            } catch {
+                self.error = (error as? FocusError) == .todoist
+                    ? "Check the token and use the same Todoist account as Focus."
+                    : (error as? FocusError)?.rawValue ?? FocusError.network.rawValue
+            }
+        }
     }
 }
 #endif

@@ -8,28 +8,49 @@ struct TasksScreen: View {
     @State private var focusTitle = ""
     @State private var issue = ""
     @State private var loading = false
+    @State private var durationTarget: DurationTarget?
+    private enum Field { case focusTitle, query }
+    @FocusState private var focused: Field?
 
     var body: some View {
         NavigationStack {
             List {
                 if let row = store.row {
-                    Section("Session") {
+                    Section {
                         ForEach(Array(row.state.ids.enumerated()), id: \.element) { index, id in
                             Button {
+                                focused = nil
                                 Task { try? await store.revise(row.revision) { try $0.select(index, at: Date()) } }
                             } label: {
                                 HStack {
                                     if index == row.state.index { Image(systemName: "timer") }
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(store.title(for: id)).foregroundStyle(.primary).privacySensitive()
-                                        if index != row.state.index, let parked = row.state.parked[id], parked.left > 0 {
-                                            Text("Parked · \(parked.left / 60)m left").font(.caption).foregroundStyle(.secondary)
+                                        HStack(spacing: 8) {
+                                            Text(TaskDuration.label(for: id, in: row.state))
+                                                .font(.caption).foregroundStyle(.secondary)
+                                            if index != row.state.index, let parked = row.state.parked[id], parked.left > 0 {
+                                                Text("Parked · \(parked.left / 60)m left")
+                                                    .font(.caption).foregroundStyle(.secondary)
+                                            }
                                         }
                                     }
                                     Spacer()
                                 }
                             }
                             .buttonStyle(.plain)
+                            .swipeActions(edge: .leading) {
+                                Button("Duration") {
+                                    focused = nil
+                                    durationTarget = DurationTarget(id: id)
+                                }.tint(.indigo)
+                            }
+                            .contextMenu {
+                                Button("Set duration") {
+                                    focused = nil
+                                    durationTarget = DurationTarget(id: id)
+                                }
+                            }
                         }
                         .onDelete { offsets in
                             let ids = row.state.ids.enumerated().compactMap { offsets.contains($0.offset) ? nil : $0.element }
@@ -40,11 +61,18 @@ struct TasksScreen: View {
                             ids.move(fromOffsets: source, toOffset: destination)
                             Task { try? await save(ids, row: row) }
                         }
+                    } header: {
+                        Text("Session")
+                    } footer: {
+                        Text("Swipe right or long-press a task to set its Focus duration. Default is \(TaskDuration.defaultMinutes) minutes.")
                     }
                 }
                 Section("Focus only") {
                     HStack {
                         TextField("New task", text: $focusTitle)
+                            .focused($focused, equals: .focusTitle)
+                            .submitLabel(.done)
+                            .onSubmit { addFocus() }
                         Button("Add") { addFocus() }.disabled(focusTitle.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
@@ -53,11 +81,14 @@ struct TasksScreen: View {
                         ForEach(Choice.Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     TextField("Search tasks, projects or labels", text: $query)
-                    Button("Add today’s tasks") { addToday() }
-                    Button("Add Weekly Planner") { addPlanner() }
+                        .focused($focused, equals: .query)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil }
+                    Button("Add today’s tasks") { focused = nil; addToday() }
+                    Button("Add Weekly Planner") { focused = nil; addPlanner() }
                     if loading { ProgressView() }
                     ForEach(matches) { choice in
-                        Button { toggle(choice) } label: {
+                        Button { focused = nil; toggle(choice) } label: {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(choice.title).foregroundStyle(.primary).privacySensitive()
@@ -74,9 +105,18 @@ struct TasksScreen: View {
                 if !issue.isEmpty { Text(issue).foregroundStyle(.orange) }
             }
             .navigationTitle("Tasks")
+            .focusKeyboardDismiss()
             .toolbar { EditButton() }
             .task { await load() }
             .refreshable { await load() }
+            .sheet(item: $durationTarget) { target in
+                TaskDurationEditor(
+                    title: store.title(for: target.id),
+                    initialSeconds: store.row.flatMap { TaskDuration.seconds(for: target.id, in: $0.state) }
+                ) { seconds in
+                    Task { await setDuration(target.id, seconds: seconds) }
+                }
+            }
         }
     }
 
@@ -98,24 +138,47 @@ struct TasksScreen: View {
         } catch { issue = (error as? FocusError)?.rawValue ?? FocusError.network.rawValue }
     }
 
-    private func save(_ ids: [String], row: Row) async throws {
+    private func save(_ ids: [String], row: Row, overrides: [String: Int] = [:]) async throws {
         let names = Dictionary(uniqueKeysWithValues: ids.compactMap { id in
             store.row?.state.focusTitles?[id].map { (id, $0) }
         })
-        var durations: [String: Int] = [:]
-        for item in catalog { if let seconds = item.seconds { durations[item.id] = seconds } }
+        let durations = TaskDuration.map(ids: ids, state: row.state, catalog: catalog, overrides: overrides)
         try await store.edit(revision: row.revision, ids: ids, names: names, durations: durations)
+    }
+
+    private func setDuration(_ id: String, seconds: Int) async {
+        guard let row = store.row, row.state.ids.contains(id) else { return }
+        do {
+            try await save(row.state.ids, row: row, overrides: [id: seconds])
+            issue = ""
+        } catch {
+            issue = (error as? FocusError)?.rawValue ?? FocusError.network.rawValue
+        }
     }
 
     private func addFocus() {
         guard let row = store.row else { return }
-        let id = "focus:" + UUID().uuidString
         let title = focusTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else {
+            focused = nil
+            return
+        }
+        let id = "focus:" + UUID().uuidString
         var ids = row.state.ids
         ids.append(id)
+        var names = row.state.focusTitles ?? [:]
+        names[id] = title
+        names = names.filter { ids.contains($0.key) && $0.key.hasPrefix("focus:") }
+        let durations = TaskDuration.map(ids: ids, state: row.state, catalog: catalog)
+        focused = nil
         Task {
-            try? await store.edit(revision: row.revision, ids: ids, names: [id: title], durations: [:])
-            focusTitle = ""
+            do {
+                try await store.edit(revision: row.revision, ids: ids, names: names, durations: durations)
+                focusTitle = ""
+                issue = ""
+            } catch {
+                issue = (error as? FocusError)?.rawValue ?? FocusError.network.rawValue
+            }
         }
     }
 
@@ -266,6 +329,7 @@ struct SettingsScreen: View {
                 }
             }
             .navigationTitle("Settings")
+            .focusKeyboardDismiss()
             .sheet(isPresented: $linking) {
                 NavigationStack { TodoistConnection(store: store) { linking = false; Task { try? await store.prepareSession() } } }
             }

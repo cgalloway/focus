@@ -103,6 +103,8 @@ struct SignInScreen: View {
     @State private var email = ""
     @State private var password = ""
     @State private var token = ""
+    private enum Field { case email, password, token }
+    @FocusState private var focused: Field?
 
     var body: some View {
         NavigationStack {
@@ -110,26 +112,41 @@ struct SignInScreen: View {
                 Section("Focus Live Sync") {
                     TextField("Focus email", text: $email)
                         .textContentType(.username).textInputAutocapitalization(.never).keyboardType(.emailAddress)
+                        .focused($focused, equals: .email)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .password }
                     SecureField("Focus password", text: $password).textContentType(.password)
+                        .focused($focused, equals: .password)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .token }
                     SecureField("Todoist API token", text: $token)
+                        .focused($focused, equals: .token)
+                        .submitLabel(.done)
+                        .onSubmit { focused = nil; signIn() }
                 }
                 if !store.message.isEmpty { Text(store.message).foregroundStyle(.red) }
                 Button(store.working ? "Signing in…" : "Sign in") {
-                    Task {
-                        await store.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines),
-                                           password: password,
-                                           token: token.trimmingCharacters(in: .whitespacesAndNewlines))
-                        password = ""
-                        if store.signedIn {
-                            try? await store.prepareSession()
-                            #if canImport(WatchConnectivity)
-                            FocusBridge.shared.pushLogin()
-                            #endif
-                        }
-                    }
+                    focused = nil
+                    signIn()
                 }.disabled(store.working || email.isEmpty || password.isEmpty)
             }
             .navigationTitle("Focus")
+            .focusKeyboardDismiss()
+        }
+    }
+
+    private func signIn() {
+        Task {
+            await store.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines),
+                               password: password,
+                               token: token.trimmingCharacters(in: .whitespacesAndNewlines))
+            password = ""
+            if store.signedIn {
+                try? await store.prepareSession()
+                #if canImport(WatchConnectivity)
+                FocusBridge.shared.pushLogin()
+                #endif
+            }
         }
     }
 }
@@ -204,8 +221,7 @@ struct FocusScreen: View {
             let names = Dictionary(uniqueKeysWithValues: ids.compactMap { id in
                 row.state.focusTitles?[id].map { (id, $0) }
             })
-            var durations: [String: Int] = [:]
-            for item in catalog { if let seconds = item.seconds { durations[item.id] = seconds } }
+            let durations = TaskDuration.map(ids: ids, state: row.state, catalog: catalog)
             try await store.edit(revision: row.revision, ids: ids, names: names, durations: durations)
             if let revision = store.row?.revision {
                 try await store.revise(revision) { state in
