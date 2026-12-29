@@ -105,6 +105,12 @@ try queue.editQueue(["focus:new"], names: ["focus:new":"Test"], durations: [:])
 precondition(queue.current == "focus:new" && queue.timer.left == 600)
 precondition(skip.recent == nil && done.recent?.first?.task == "focus:one")
 precondition(done.recent?.first?.actual == 540)
+try queue.editQueue(["focus:new"], names: ["focus:new":"Test"], durations: ["focus:new": 1500])
+precondition(queue.estimates?["focus:new"] == 1500 && queue.plans?["focus:new"] == 1500)
+precondition(queue.timer.left == 1500 && queue.timer.initial == 1500)
+try queue.editQueue(["focus:new"], names: ["focus:new":"Test"], durations: ["focus:new": 0])
+precondition(queue.estimates?["focus:new"] == nil && queue.plans?["focus:new"] == nil)
+precondition(queue.timer.left == 600 && queue.timer.initial == 600)
 queue.watchCommand = "pending"
 precondition((try? queue.editQueue([], names: [:], durations: [:])) == nil)
 

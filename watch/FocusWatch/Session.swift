@@ -393,6 +393,8 @@ extension Session {
     }
 
     // Keep the active timer attached to its ID, even when dragging across it.
+    // Positive durations overwrite estimates/plans. 0 clears a custom duration so
+    // the shared 10-minute default applies again.
     mutating func editQueue(_ order: [String], names: [String: String], durations: [String: Int]) throws {
         guard editable, Set(order).count == order.count else { throw FocusError.changed }
         let old = current
@@ -403,8 +405,20 @@ extension Session {
                   !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw FocusError.invalid }
         }
         focusTitles = (focusTitles ?? [:]).merging(names) { _, new in new }.filter { keep.contains($0.key) && $0.key.hasPrefix("focus:") }
-        estimates = durations.merging(estimates ?? [:]) { _, existing in existing }.filter { keep.contains($0.key) }
-        plans = durations.merging(plans ?? [:]) { _, existing in existing }.filter { keep.contains($0.key) }
+        var nextEstimates = (estimates ?? [:]).filter { keep.contains($0.key) }
+        var nextPlans = (plans ?? [:]).filter { keep.contains($0.key) }
+        for (id, seconds) in durations where keep.contains(id) {
+            if seconds <= 0 {
+                nextEstimates.removeValue(forKey: id)
+                nextPlans.removeValue(forKey: id)
+            } else {
+                let value = max(1, min(59940, seconds))
+                nextEstimates[id] = value
+                nextPlans[id] = value
+            }
+        }
+        estimates = nextEstimates.isEmpty ? nil : nextEstimates
+        plans = nextPlans.isEmpty ? nil : nextPlans
         parked = parked.filter { keep.contains($0.key) }
         ids = order
         if let old, let position = ids.firstIndex(of: old) {
@@ -415,6 +429,14 @@ extension Session {
             let saved = current.flatMap { parked.removeValue(forKey: $0) }
             let base = current.map(duration) ?? 600
             timer = ClockState(left: saved?.left ?? base, initial: saved?.initial ?? base, extra: saved?.extra ?? 0)
+        }
+        if let id = current, durations[id] != nil, timer.end == nil, timer.overtime == nil {
+            let base = duration(id)
+            timer.left = base
+            timer.initial = base
+            timer.extra = 0
+            timer.manual = (durations[id] ?? 0) > 0
+            parked[id] = nil
         }
     }
 }

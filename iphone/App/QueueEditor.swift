@@ -6,6 +6,7 @@ struct QueueEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: QueueDraft
     @State private var names: [String:String] = [:]
+    @State private var durationOverrides: [String: Int] = [:]
     @State private var catalog: [Choice] = []
     @State private var filter = Choice.Filter.current
     @State private var query = ""
@@ -13,6 +14,9 @@ struct QueueEditor: View {
     @State private var issue = ""
     @State private var loading = false
     @State private var saving = false
+    @State private var durationTarget: DurationTarget?
+    private enum Field { case name, query }
+    @FocusState private var focused: Field?
 
     init(store: Store, row: Row, onSave: @escaping () -> Void) {
         self.store = store
@@ -46,24 +50,43 @@ struct QueueEditor: View {
                     ForEach(draft.order, id: \.self) { id in
                         HStack {
                             if id == session?.current { Image(systemName: "timer") }
-                            Text(names[id] ?? session?.focusTitles?[id] ?? titles[id] ?? "Todoist · \(id.suffix(6))").privacySensitive()
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(names[id] ?? session?.focusTitles?[id] ?? titles[id] ?? "Todoist · \(id.suffix(6))")
+                                    .privacySensitive()
+                                if let session {
+                                    Text(TaskDuration.label(for: id, in: session, overrides: durationOverrides))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                        }
+                        .swipeActions(edge: .leading) {
+                            Button("Duration") {
+                                focused = nil
+                                durationTarget = DurationTarget(id: id)
+                            }.tint(.indigo)
+                        }
+                        .contextMenu {
+                            Button("Set duration") {
+                                focused = nil
+                                durationTarget = DurationTarget(id: id)
+                            }
                         }
                     }.onDelete { draft.order.remove(atOffsets: $0) }
                         .onMove { draft.order.move(fromOffsets: $0, toOffset: $1) }
                 } header: {
                     Text("In this session · \(draft.order.count)")
                 } footer: {
-                    Text("Swipe to remove or use Edit to reorder. Removing a task keeps it in Todoist.")
+                    Text("Swipe to remove or use Edit to reorder. Swipe right or long-press to set duration. Removing a task keeps it in Todoist.")
                 }
                 Section("Focus only") {
                     HStack {
                         TextField("New task", text: $name)
-                        Button("Add") {
-                            let id = "focus:" + UUID().uuidString
-                            names[id] = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                            draft.order.append(id)
-                            name = ""
-                        }.buttonStyle(.borderless)
+                            .focused($focused, equals: .name)
+                            .submitLabel(.done)
+                            .onSubmit { addFocusTask() }
+                        Button("Add") { addFocusTask() }
+                            .buttonStyle(.borderless)
                             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 300)
                     }
                 }
@@ -73,10 +96,14 @@ struct QueueEditor: View {
                             ForEach(Choice.Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
                         TextField("Search tasks, projects or labels", text: $query)
+                            .focused($focused, equals: .query)
+                            .submitLabel(.done)
+                            .onSubmit { focused = nil }
                         if loading { ProgressView() }
                         else if matches.isEmpty { Text("No matching tasks").foregroundStyle(.secondary) }
                         ForEach(matches) { choice in
                             Button {
+                                focused = nil
                                 if selected.contains(choice.id) { draft.order.removeAll { $0 == choice.id } }
                                 else { draft.order.append(choice.id) }
                             } label: {
@@ -97,12 +124,13 @@ struct QueueEditor: View {
                 }
             }
             .navigationTitle("Tasks").navigationBarTitleDisplayMode(.inline)
+            .focusKeyboardDismiss()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItemGroup(placement: .primaryAction) {
                     EditButton()
-                    Button("Save") { Task { await save() } }
-                        .disabled(!draft.changed || draft.conflict != nil || session?.editable != true || saving)
+                    Button("Save") { focused = nil; Task { await save() } }
+                        .disabled((!draft.changed && durationOverrides.isEmpty) || draft.conflict != nil || session?.editable != true || saving)
                 }
             }
             .disabled(saving)
@@ -110,7 +138,30 @@ struct QueueEditor: View {
             .onChange(of: store.row?.revision) { _, _ in rebase() }
             .task { await load() }
             .refreshable { await load() }
+            .sheet(item: $durationTarget) { target in
+                let initial = durationOverrides[target.id]
+                    ?? session.flatMap { TaskDuration.seconds(for: target.id, in: $0) }
+                TaskDurationEditor(
+                    title: names[target.id] ?? session?.focusTitles?[target.id] ?? titles[target.id] ?? store.title(for: target.id),
+                    initialSeconds: initial
+                ) { seconds in
+                    durationOverrides[target.id] = seconds
+                }
+            }
         }
+    }
+
+    private func addFocusTask() {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, title.count <= 300 else {
+            focused = nil
+            return
+        }
+        let id = "focus:" + UUID().uuidString
+        names[id] = title
+        draft.order.append(id)
+        name = ""
+        focused = nil
     }
 
     private func load() async {
@@ -129,14 +180,19 @@ struct QueueEditor: View {
         saving = true
         issue = ""
         defer { saving = false }
-        var durations: [String:Int] = [:]
-        for item in catalog { if let seconds = item.seconds { durations[item.id] = seconds } }
         // A change elsewhere can land between the last read and this write.
         // Merge it and try again before asking the user to.
         for _ in 1...3 {
             rebase()
             guard let row = store.row, row.state.editable, draft.conflict == nil else { return }
-            guard draft.changed else { return dismiss() }
+            let durations = TaskDuration.map(
+                ids: draft.order,
+                state: row.state,
+                catalog: catalog,
+                overrides: durationOverrides
+            )
+            let changed = draft.changed || !durationOverrides.isEmpty
+            guard changed else { return dismiss() }
             do {
                 try await store.edit(revision: row.revision, ids: draft.order, names: names, durations: durations)
                 onSave()
