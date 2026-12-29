@@ -25,6 +25,8 @@ final class LiveController: ObservableObject {
             return
         }
         do {
+            // Local Live Activity only. Remote push updates need a paid Apple
+            // Developer account, an APNs key, and pushType: .token.
             _ = try LiveTimer.request(attributes: FocusAttributes(), content: content(current), pushType: nil)
             showing = true
             error = ""
@@ -99,15 +101,19 @@ final class LiveController: ObservableObject {
 
     func scheduleCheck() {
         let scheduler = BGTaskScheduler.shared
-        guard store.signedIn, wantsAlerts || !LiveTimer.activities.isEmpty else {
+        let remaining = (store.row?.state.timer.end ?? 0) / 1000 - Date().timeIntervalSince1970
+        let remainingSeconds = remaining > 0 ? remaining : nil
+        guard let delay = BackgroundSync.delay(
+            signedIn: store.signedIn,
+            liveActivity: !LiveTimer.activities.isEmpty,
+            wantsAlerts: wantsAlerts,
+            remaining: remainingSeconds
+        ) else {
             scheduler.cancel(taskRequestWithIdentifier: Self.refreshID)
             return
         }
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshID)
-        // Let iOS choose an earlier slot for short timers. Submitting the same
-        // identifier replaces the prior request without a cancel/submit gap.
-        let remaining = (store.row?.state.timer.end ?? 0) / 1000 - Date().timeIntervalSince1970
-        let delay = remaining > 0 ? min(900, max(60, remaining / 2)) : 900
+        // Submitting the same identifier replaces the prior request.
         request.earliestBeginDate = Date().addingTimeInterval(delay)
         try? scheduler.submit(request)
     }
@@ -123,5 +129,29 @@ final class LiveController: ObservableObject {
         await store.refresh()
         if !Task.isCancelled { await reconcile(allowStart: false) }
         scheduleCheck()
+    }
+
+    // Keep Live Sync + the Lock Screen current for the short background
+    // execution window iOS grants after leaving the foreground. Once the phone
+    // is fully suspended, only BGAppRefresh (or reopening Focus) can catch up.
+    // Remote Live Activity push is intentionally not used on Personal Team builds.
+    func syncWhileBackgrounded() async {
+        scheduleCheck()
+        let sync = Task { @MainActor in
+            await store.poll {
+                await reconcile(allowStart: false)
+                scheduleCheck()
+            }
+        }
+        let background = UIApplication.shared.beginBackgroundTask(withName: "FocusLiveSync") {
+            sync.cancel()
+        }
+        defer {
+            sync.cancel()
+            if background != .invalid {
+                UIApplication.shared.endBackgroundTask(background)
+            }
+        }
+        await sync.value
     }
 }

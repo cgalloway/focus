@@ -33,7 +33,9 @@ Focus 4.0 puts the daily iPhone timer in one native app. The production Live Syn
 
 ## Paid Apple capabilities
 
-None required. The app uses local Live Activities, local notifications, Keychain, and background fetch. It does not use push notifications, Sign in with Apple, or an App Group beyond what the existing Watch complication already uses.
+None required for the current Personal Team build. The app uses local Live Activities, local notifications, Keychain, and background fetch. It does not use push notifications, Sign in with Apple, or an App Group beyond what the existing Watch complication already uses.
+
+Instant Lock Screen updates when a Mac or Watch changes the timer while the phone is asleep would need Apple Push (APNs) and ActivityKit remote updates. That requires a paid Apple Developer Program membership, an APNs auth key uploaded for the app, and code that requests a Live Activity with `pushType: .token` and sends content-state pushes from a server. This checkout intentionally keeps `pushType: nil` so Personal Team installs stay free.
 
 ## Migration
 
