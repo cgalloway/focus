@@ -23,7 +23,9 @@ Use **Plan a focus block** to choose work that fits your time. Suggestions use
 per-task goals, Todoist duration estimates and a 10-minute fallback; breaks
 are additional. Applying a block changes session order, retaining other tasks.
 
-Press **Z** to hide the queue and progress card. Use **Add Todoist tasks** beside
+Press **Z** to hide the queue and progress card. Type a title and minutes in
+**Add a Focus-only task** to queue work that stays in Focus and never goes to
+Todoist. Use **Add Todoist tasks** beside
 Your session, or press **A**, to add existing Todoist tasks. The picker offers
 Today & overdue, All tasks, and In your session. Search covers names,
 descriptions, projects and labels across all dates (or just the session when
@@ -58,6 +60,11 @@ timer is never started and Todoist tasks are never completed.
   A name that is not in the cache also refreshes Todoist before `notFound`.
 - `/refresh` pulls the latest Todoist catalog without changing the session,
   current task, or timer. The Add Todoist tasks picker also refreshes on open.
+- `/add-local?title=Shower&minutes=15` (also `/add?title=Shower&minutes=15`)
+  creates a Focus-only task that never goes to Todoist. It accepts the same
+  position params as `/add` (`at`, `before`, `after`, `to`, `up`, `down`) and
+  returns a stable `focus:` id. `/move`, `/remove`, and `/set` work on that id.
+  Minutes default to 10 when omitted.
 - `/move?ids=a,b&to=top|bottom|<index>` (also `before`, `after`, `up=<n>`,
   `down=<n>`) moves ids already in the session as one block.
 - `/remove?ids=…` drops tasks from the session only.
@@ -65,7 +72,7 @@ timer is never started and Todoist tasks are never completed.
 - `/set?ids=a,b,c` replaces the whole session with exactly those tasks.
 - `/reorder?ids=…` remains available for reordering existing session ids.
 
-Matching deep links: `focus://add`, `focus://move`, `focus://remove`,
+Matching deep links: `focus://add`, `focus://add-local`, `focus://move`, `focus://remove`,
 `focus://clear`, `focus://set`, and `focus://refresh` with the same parameters. They do **not**
 touch the clipboard. `focus://session` still copies the session JSON to the
 clipboard. If 47321 is taken, Focus writes the bound URL to `automation.json`

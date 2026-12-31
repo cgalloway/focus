@@ -1,3 +1,9 @@
+## 3.2.3 — Focus-only tasks from the API and a timed quick add
+
+- `/add-local?title=Shower&minutes=15` and `/add?title=…&minutes=…` create a session task that never goes to Todoist. The response includes a stable `focus:` id for `/move`, `/remove`, and `/set`.
+- `focus://add-local` and `focus://add?title=` do the same from a URL.
+- The session form now takes a title and minutes. Focus-only rows stay unlabeled as Todoist links, survive a restart, and finish without a Todoist call.
+
 ## 3.2.2 — Add tasks mid-session without a restart
 
 - `/add` and `/set` refresh Todoist when an id or name is missing from the cache, so a task created after launch can join the session on the first try.

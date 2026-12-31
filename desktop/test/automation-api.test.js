@@ -127,6 +127,36 @@ test('GET /add?q matches by name and reports notFound or ambiguous', async () =>
   }
 });
 
+test('GET /add-local and /add?title create a Focus-only task with position', async () => {
+  const tasks = [{ id: '1', content: 'Already here', minutes: 15 }];
+  const server = automation.createAutomationServer({
+    sessionSnapshot: async () => sessionOf(tasks),
+    addTasks: async () => ({ added: [], skipped: [], ...sessionOf(tasks) }),
+    addLocalTask: async ({ title, minutes, position = {} }) => {
+      const id = 'focus:shower';
+      const task = { id, content: title, minutes: Number(minutes) || 10 };
+      const index = position.after === '1' ? 1 : tasks.length;
+      tasks.splice(index, 0, task);
+      return { added: [id], id, ...sessionOf(tasks) };
+    }
+  });
+  const { port } = await automation.listen(server, { port: 0 });
+  try {
+    const created = await fetch(`http://127.0.0.1:${port}/add-local?title=Shower&minutes=15&after=1`).then(r => r.json());
+    assert.equal(created.id, 'focus:shower');
+    assert.deepEqual(created.added, ['focus:shower']);
+    assert.deepEqual(created.tasks.map(task => task.id), ['1', 'focus:shower']);
+    assert.equal(created.tasks[1].content, 'Shower');
+    assert.equal(created.tasks[1].minutes, 15);
+    const viaAdd = await fetch(`http://127.0.0.1:${port}/add?title=${encodeURIComponent('Walk')}&minutes=20`).then(r => r.json());
+    assert.equal(viaAdd.tasks.at(-1).content, 'Walk');
+    const missing = await fetch(`http://127.0.0.1:${port}/add-local`).then(r => r.json());
+    assert.equal(missing.error, 'A Focus-only task needs a title.');
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('GET /refresh updates the catalog without changing the session', async () => {
   const tasks = [{ id: '1', content: 'Already here', minutes: 15 }];
   let refreshes = 0;

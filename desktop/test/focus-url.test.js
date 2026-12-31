@@ -47,6 +47,20 @@ test('parseFocusUrl accepts position and mutating actions without clipboard side
   });
   assert.deepEqual(parseFocusUrl('focus://clear'), { action: 'clear' });
   assert.deepEqual(parseFocusUrl('focus://refresh'), { action: 'refresh' });
+  assert.deepEqual(parseFocusUrl('focus://add-local?title=Shower&minutes=15&after=abc'), {
+    action: 'add-local',
+    title: 'Shower',
+    minutes: '15',
+    position: { after: 'abc' }
+  });
+  assert.deepEqual(parseFocusUrl('focus://add?title=Shower&minutes=15&after=abc'), {
+    action: 'add',
+    ids: [],
+    q: [],
+    title: 'Shower',
+    minutes: '15',
+    position: { after: 'abc' }
+  });
   assert.deepEqual(parseFocusUrl('focus://set?ids=3,1,2'), {
     action: 'set',
     ids: ['3', '1', '2'],
