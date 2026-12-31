@@ -80,6 +80,15 @@ final class FocusBridge: NSObject, ObservableObject {
         updateApplicationContext(message)
     }
 
+    // Wake the Watch so it can reschedule local alerts from the latest Live
+    // Sync row. transferUserInfo does not replace the login application context.
+    func pushTimerAlerts() {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isWatchAppInstalled else { return }
+        session.transferUserInfo(["kind": "refreshAlerts"])
+    }
+
     func clearWatchLogin() {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
@@ -118,6 +127,13 @@ final class FocusBridge: NSObject, ObservableObject {
         Task { @MainActor in
             if kind == "logout" {
                 await store.disconnect()
+                await FocusAlertCenter.watch.apply(.cancel)
+                return
+            }
+            if kind == "refreshAlerts" {
+                await store.refresh()
+                let enabled = UserDefaults.standard.object(forKey: "wristAlerts") as? Bool ?? true
+                await FocusAlertCenter.watch.apply(store.alertPlan(enabled: enabled))
                 return
             }
             guard kind == "login", let data = message["login"] as? Data,
@@ -173,6 +189,10 @@ extension FocusBridge: WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         Task { @MainActor in apply(applicationContext) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        Task { @MainActor in apply(userInfo) }
     }
 }
 #endif

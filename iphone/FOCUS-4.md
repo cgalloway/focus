@@ -16,7 +16,7 @@ Focus 4.0 puts the daily iPhone timer in one native app. The production Live Syn
 | Pomodoro breaks, auto-start, sound, haptics | Yes | iPhone applies these after its own completion |
 | History and minute totals | Yes | Local archive plus Live Sync receipts |
 | Todoist completion comment | Yes | `Focus: …` text, no task title in the session row |
-| Live Activity, shortcut, local alert | Yes | No paid capability |
+| Live Activity, shortcut, local alert | Yes | Five-minute and time-up alerts. Watch schedules them when the Watch app is installed. No paid capability |
 | Dark mode and smaller phone layout | Yes | Timer controls scroll above the tab bar |
 | Watch session, Done, Skip, +5 | Yes | Watch installs from the iPhone app. Sign in on iPhone; WatchConnectivity sends credentials. Live Sync remains the shared session. |
 | Mac 3.2 Live Sync fields | Yes | Revision writes keep optional state fields |

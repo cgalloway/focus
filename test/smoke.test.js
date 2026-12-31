@@ -27,6 +27,7 @@ const PROJECTS = [{ id: 'P1', name: 'Work', color: 'blue' }];
 // `state` is mutable so a test can flip the mock mid-page (e.g. outage → recovery).
 async function boot(browser, { localStorage: ls, state = {}, items = [TASK], beforeLoad }) {
   state.syncStatus = state.syncStatus || 200;
+  state.items = state.items || items;
   state.requests = [];
   state.syncBodies = [];
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
@@ -46,7 +47,7 @@ async function boot(browser, { localStorage: ls, state = {}, items = [TASK], bef
       if (state.deltaOnlyWhenToken && !body.includes('sync_token=*') && !body.includes('sync_token=%2A')) {
         return r.fulfill({ json: { full_sync: false, sync_token: 'tok-delta', items: [], projects: [], user: { id: 'U1' } } });
       }
-      return r.fulfill({ json: { full_sync: true, sync_token: 'tok2', items, projects: PROJECTS, user: { id: 'U1' } } });
+      return r.fulfill({ json: { full_sync: true, sync_token: 'tok2', items: state.items, projects: PROJECTS, user: { id: 'U1' } } });
     }
     if (u.includes('/api/v1/projects')) return r.fulfill({ json: { results: PROJECTS, next_cursor: null } });
     if (u.includes('/api/v1/tasks?project_id')) return r.fulfill({ json: { results: [{ id: 'T1', content: 'focus-state' }], next_cursor: null } });
@@ -185,8 +186,9 @@ const base = {
         await refreshTaskData();
         return link === document.getElementById('taskLink');
       }), true);
-      const calls = state.syncBodies.length;
       await page.click('#queueAdd');
+      await page.waitForFunction(() => !document.getElementById('pickerRefresh')?.disabled);
+      const calls = state.syncBodies.length;
       await page.fill('#pickerSearch', 'Example');
       const rows = page.locator('#pickerResults [data-picker-task]');
       assert.strictEqual(await rows.count(), 50);
@@ -508,6 +510,47 @@ const base = {
       assert.strictEqual(await page.evaluate(() => document.getElementById('workspaceDialog').getAttribute('aria-labelledby')), 'workspaceDialogTitle');
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => !document.getElementById('workspaceDialog').hasAttribute('open'));
+      assert.deepStrictEqual(errors, [], 'no page errors');
+      await ctx.close();
+    }
+
+    // A Todoist task created after launch can join the session on the first
+    // /add, without relaunching Focus or touching the running timer.
+    {
+      const created = {
+        id: '9002', content: 'Created midstream', project_id: 'P1', labels: [],
+        due: null, duration: { unit: 'minute', amount: 12 }, checked: false, is_deleted: false
+      };
+      const { ctx, page, errors, state } = await boot(browser, { localStorage: base, items: [TASK] });
+      await page.click('#timerStartBtn');
+      assert.strictEqual(await page.evaluate(() => timerRunning), true);
+      const before = await page.evaluate(() => ({
+        running: timerRunning,
+        seconds: timerSeconds,
+        current: String(tasks[currentIndex].id),
+        order: tasks.map(task => String(task.id)),
+        cached: !!itemsById['9002']
+      }));
+      assert.strictEqual(before.cached, false, 'new Todoist id is absent from the launch cache');
+      state.items = [TASK, created];
+      const added = await page.evaluate(() => window.focusAddTasksByIds(['9002']));
+      assert.deepStrictEqual(added.added, ['9002']);
+      assert.deepStrictEqual(added.skipped, []);
+      assert.deepStrictEqual(added.tasks.map(task => task.id), ['9001', '9002']);
+      const after = await page.evaluate(() => ({
+        running: timerRunning,
+        seconds: timerSeconds,
+        current: String(tasks[currentIndex].id),
+        order: tasks.map(task => String(task.id))
+      }));
+      assert.strictEqual(after.running, true, 'adding a task leaves the timer running');
+      assert.strictEqual(after.current, before.current, 'current task is unchanged');
+      assert.deepStrictEqual(after.order, ['9001', '9002']);
+      assert.ok(after.seconds <= before.seconds && after.seconds >= before.seconds - 3, 'countdown keeps the same remaining time');
+      await page.click('#queueAdd');
+      await page.waitForSelector('#pickerSearch');
+      await page.selectOption('#pickerScope', 'all');
+      await page.waitForSelector('#pickerResults button[aria-label="Remove from session: Created midstream"]');
       assert.deepStrictEqual(errors, [], 'no page errors');
       await ctx.close();
     }

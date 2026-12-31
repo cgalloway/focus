@@ -261,7 +261,7 @@ struct SettingsScreen: View {
     #if canImport(WatchConnectivity)
     @ObservedObject private var bridge = FocusBridge.shared
     #endif
-    @AppStorage("timerAlerts") private var wantsAlerts = false
+    @AppStorage("timerAlerts") private var wantsAlerts = true
     @AppStorage("automaticIsland") private var automatic = false
     @AppStorage("pomodoro") private var pomodoro = false
     @AppStorage("autoStart") private var autoStart = true
@@ -311,9 +311,12 @@ struct SettingsScreen: View {
                 }
                 Section("Lock Screen") {
                     Toggle("Show automatically while open", isOn: $automatic)
-                    Toggle("Alert when time runs out", isOn: $wantsAlerts)
+                    Toggle("Alert 5 minutes before and when time runs out", isOn: $wantsAlerts)
                         .onChange(of: wantsAlerts) { _, _ in Task { await live.updateAlert() } }
-                    if let date = alerts.scheduled { Text("Alert scheduled for \(date, style: .time)") }
+                    if let date = alerts.warningScheduled { Text("Five-minute alert at \(date, style: .time)") }
+                    if let date = alerts.scheduled { Text("Time-up alert at \(date, style: .time)") }
+                    Text("Focus asks for notification permission the first time a timer needs an alert. Allow it on iPhone and Apple Watch. When the Watch app is installed, the Watch schedules the alerts so they still fire if Focus is not in the foreground. The Watch gear menu has its own Timer alerts switch.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Appearance") {
                     Picker("Appearance", selection: $appearance) {

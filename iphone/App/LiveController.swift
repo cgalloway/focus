@@ -12,7 +12,7 @@ final class LiveController: ObservableObject {
     @Published var showing = !LiveTimer.activities.isEmpty
     @Published var error = ""
     private var automaticallyShow: Bool { UserDefaults.standard.bool(forKey: "automaticIsland") }
-    private var wantsAlerts: Bool { UserDefaults.standard.bool(forKey: "timerAlerts") }
+    private var wantsAlerts: Bool { Preferences.timerAlerts }
 
     func content(_ state: Snapshot) -> ActivityContent<Snapshot> {
         ActivityContent(state: state, staleDate: state.paused == nil ? state.deadline : nil)
@@ -40,7 +40,18 @@ final class LiveController: ObservableObject {
     }
 
     func updateAlert() async {
-        await alerts.apply(store.alertPlan(enabled: wantsAlerts))
+        let plan = store.alertPlan(enabled: wantsAlerts)
+        #if canImport(WatchConnectivity)
+        // A paired Watch schedules its own local alerts so the wrist still
+        // buzzes when the iPhone is unlocked. The phone cancels its copies
+        // to avoid a second notification mirrored from iOS.
+        if FocusBridge.shared.watchAppInstalled {
+            FocusBridge.shared.pushTimerAlerts()
+            await alerts.apply(.cancel)
+            return
+        }
+        #endif
+        await alerts.apply(plan)
     }
 
     func reconcile(allowStart: Bool) async {

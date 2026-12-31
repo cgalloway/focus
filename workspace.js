@@ -399,7 +399,9 @@
     };
     renderTaskPicker();
     $('pickerSearch').focus();
-    if (taskSyncStatus.error || Date.now() - taskSyncStatus.lastSuccess >= 45000) refreshPickerTasks();
+    // Always refresh on open so a task created after launch appears without
+    // waiting for the 45s poll or relaunching Focus.
+    refreshPickerTasks({ force: true });
   }
   function restoreRolloverA11y() {
     const rollover = $('rolloverPrompt');
@@ -430,8 +432,55 @@
     if (!task || isSyncStoreItem(task)) return null;
     return task;
   }
+  function focusCatalogHasQuery(query) {
+    const today = typeof localDateKey === 'function' ? localDateKey() : '';
+    const sessionIds = new Set(tasks.map(task => String(task.id)));
+    return core.pickTaskByQuery(query, focusCandidateTasks(), { todayKey: today, sessionIds }).status !== 'notFound';
+  }
+  async function focusRefreshTodoistTasks(opts = {}) {
+    if (typeof refreshTaskData !== 'function') return false;
+    try {
+      await refreshTaskData({ force: true, allowHidden: true, full: !!opts.full });
+    } catch {
+      taskSyncStatus.error = true;
+    }
+    allTasks = Object.values(itemsById);
+    if (dialogIsOpen() && $('pickerSearch')) renderTaskPicker();
+    return { refreshed: !taskSyncStatus.error, taskCount: allTasks.length };
+  }
+  async function focusEnsureCatalog({ ids = [], queries = [] } = {}) {
+    const missing = () => {
+      const idMiss = (Array.isArray(ids) ? ids : []).some(id => {
+        const key = String(id || '').trim();
+        return key && !focusFindTask(key);
+      });
+      const queryMiss = (Array.isArray(queries) ? queries : []).some(query => {
+        const q = String(query || '').trim();
+        return q && !focusCatalogHasQuery(q);
+      });
+      return idMiss || queryMiss;
+    };
+    if (!missing()) return;
+    await focusRefreshTodoistTasks();
+    if (missing()) await focusRefreshTodoistTasks({ full: true });
+  }
   function focusApplySession(nextTasks, { keepFocus = true } = {}) {
     const focusedId = keepFocus && currentTask() ? String(currentTask().id) : null;
+    const nextIndex = focusedId ? nextTasks.findIndex(task => String(task.id) === focusedId) : -1;
+    // Adding, moving, or refreshing the queue must not pause or re-arm a
+    // countdown that is already running on the same focused task.
+    if (keepFocus && focusedId && nextIndex >= 0) {
+      tasks = nextTasks.slice();
+      currentIndex = nextIndex;
+      sessionDay = localDateKey();
+      persistSession();
+      renderTaskList();
+      renderCurrentTask(true);
+      updateCompactBar();
+      refreshWorkspace();
+      if (dialogIsOpen() && $('pickerSearch')) renderTaskPicker();
+      return;
+    }
     const wasRunning = keepFocus && !isOnBreak && timerRunning;
     if (wasRunning) pauseTimer();
     if (!isOnBreak) exitOvertime();
@@ -458,8 +507,9 @@
     next.splice(index, 0, ...block);
     focusApplySession(next, { keepFocus: hadTasks });
   }
-  function focusAddTasksByIds(ids, position = {}) {
+  async function focusAddTasksByIds(ids, position = {}) {
     const list = Array.isArray(ids) ? ids : String(ids || '').split(',');
+    await focusEnsureCatalog({ ids: list });
     const { toAdd, skipped } = core.classifyAddCandidates(list, {
       findTask: focusFindTask,
       sessionIds: new Set(tasks.map(task => String(task.id)))
@@ -476,8 +526,9 @@
       return true;
     });
   }
-  function focusAddTasksByQuery(queries, position = {}) {
+  async function focusAddTasksByQuery(queries, position = {}) {
     const list = Array.isArray(queries) ? queries : String(queries || '').split('|');
+    await focusEnsureCatalog({ queries: list });
     const added = [];
     const notFound = [];
     const ambiguous = [];
@@ -567,8 +618,9 @@
     focusApplySession([], { keepFocus: false });
     return { cleared: true, removed, ...focusSessionSnapshot() };
   }
-  function focusSetSession(ids) {
+  async function focusSetSession(ids) {
     const list = Array.isArray(ids) ? ids : String(ids || '').split(',');
+    await focusEnsureCatalog({ ids: list });
     const next = [];
     const added = [];
     const skipped = [];
@@ -626,17 +678,18 @@
     focusApplySession(ordered, { keepFocus: true });
     return { moved, skipped, ...focusSessionSnapshot() };
   }
-  function focusHandleDeepLink(payload) {
+  async function focusHandleDeepLink(payload) {
     if (!payload || !payload.action) return;
     if (payload.action === 'add') {
-      if (payload.ids?.length) focusAddTasksByIds(payload.ids, payload.position || {});
-      else if (payload.q?.length) focusAddTasksByQuery(payload.q, payload.position || {});
+      if (payload.ids?.length) return focusAddTasksByIds(payload.ids, payload.position || {});
+      if (payload.q?.length) return focusAddTasksByQuery(payload.q, payload.position || {});
       return;
     }
     if (payload.action === 'move') { focusMoveTasks(payload.ids || [], payload.position || {}); return; }
     if (payload.action === 'remove') { focusRemoveTasksByIds(payload.ids || []); return; }
     if (payload.action === 'clear') { focusClearSession(); return; }
-    if (payload.action === 'set') { focusSetSession(payload.ids || []); }
+    if (payload.action === 'set') { return focusSetSession(payload.ids || []); }
+    if (payload.action === 'refresh') { return focusRefreshTodoistTasks({ full: true }); }
   }
   window.focusAddTasksByIds = focusAddTasksByIds;
   window.focusAddTasksByQuery = focusAddTasksByQuery;
@@ -646,6 +699,7 @@
   window.focusSetSession = focusSetSession;
   window.focusReorderSession = focusReorderSession;
   window.focusSessionSnapshot = focusSessionSnapshot;
+  window.focusRefreshTasks = focusRefreshTodoistTasks;
   window.focusHandleDeepLink = focusHandleDeepLink;
   if (window.focusAPI?.onDeepLink) {
     window.focusAPI.onDeepLink(payload => { focusHandleDeepLink(payload); });

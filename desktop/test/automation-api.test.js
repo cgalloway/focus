@@ -127,6 +127,30 @@ test('GET /add?q matches by name and reports notFound or ambiguous', async () =>
   }
 });
 
+test('GET /refresh updates the catalog without changing the session', async () => {
+  const tasks = [{ id: '1', content: 'Already here', minutes: 15 }];
+  let refreshes = 0;
+  const server = automation.createAutomationServer({
+    sessionSnapshot: async () => sessionOf(tasks),
+    addTasks: async () => ({ added: [], skipped: [], ...sessionOf(tasks) }),
+    refreshTasks: async () => {
+      refreshes += 1;
+      return { refreshed: true, taskCount: 4 };
+    }
+  });
+  const { port } = await automation.listen(server, { port: 0 });
+  try {
+    const result = await fetch(`http://127.0.0.1:${port}/refresh`).then(r => r.json());
+    assert.equal(refreshes, 1);
+    assert.equal(result.refreshed, true);
+    assert.equal(result.taskCount, 4);
+    assert.deepEqual(result.tasks.map(task => task.id), ['1']);
+    assert.equal(result.totalMinutes, 15);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('move, remove, clear, and set reshape the session over GET and POST', async () => {
   let tasks = [
     { id: '1', content: 'One', minutes: 10 },

@@ -77,7 +77,16 @@ precondition(AlertPlan.decide(enabled:false,synced:false,timer:nil,now:now) == .
 precondition(AlertPlan.decide(enabled:true,synced:true,timer:nil,now:now) == .cancel)
 precondition(AlertPlan.decide(enabled:true,synced:true,timer:paused.timer,now:now) == .cancel)
 precondition(AlertPlan.decide(enabled:true,synced:true,timer:running.timer,now:late) == .cancel)
-precondition(AlertPlan.decide(enabled:true,synced:true,timer:running.timer,now:now) == .schedule(now.addingTimeInterval(360)))
+precondition(AlertPlan.decide(enabled:true,synced:true,timer:running.timer,now:now) == .schedule(deadline: now.addingTimeInterval(360), warning: now.addingTimeInterval(60)))
+var short = running.timer
+short.initial = 300
+precondition(AlertPlan.decide(enabled:true,synced:true,timer:short,now:now) == .schedule(deadline: now.addingTimeInterval(360), warning: nil))
+var nearlyDone = running.timer
+nearlyDone.end = now.addingTimeInterval(240).timeIntervalSince1970 * 1000
+precondition(AlertPlan.decide(enabled:true,synced:true,timer:nearlyDone,now:now) == .schedule(deadline: now.addingTimeInterval(240), warning: nil))
+var resting = running.timer
+resting.rest = true
+precondition(AlertPlan.decide(enabled:true,synced:true,timer:resting,now:now) == .cancel)
 print("Polling and alert policy checks passed")
 
 let active = TimerReading(row.state.timer, at: now)

@@ -195,14 +195,24 @@ struct SyncCadence {
 }
 
 enum AlertPlan: Equatable {
-    case keep, cancel, schedule(Date)
+    case keep, cancel
+    case schedule(deadline: Date, warning: Date?)
+
+    static let warningLead: TimeInterval = 5 * 60
 
     static func decide(enabled: Bool, synced: Bool, timer: ClockState?, now: Date) -> AlertPlan {
         guard enabled else { return .cancel }
         guard synced else { return .keep }
-        guard let timer, timer.overtime == nil, let end = timer.end else { return .cancel }
+        guard let timer, !timer.rest, timer.overtime == nil, let end = timer.end else { return .cancel }
         let date = Date(timeIntervalSince1970: end / 1000)
-        return date > now ? .schedule(date) : .cancel
+        guard date > now else { return .cancel }
+        let remaining = date.timeIntervalSince(now)
+        // A five-minute task, or a longer task already inside the last five
+        // minutes, only needs the time-up alert.
+        let warning = timer.initial > Int(warningLead) && remaining > warningLead
+            ? date.addingTimeInterval(-warningLead)
+            : nil
+        return .schedule(deadline: date, warning: warning)
     }
 }
 

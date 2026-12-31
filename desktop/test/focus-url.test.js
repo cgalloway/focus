@@ -46,6 +46,7 @@ test('parseFocusUrl accepts position and mutating actions without clipboard side
     position: {}
   });
   assert.deepEqual(parseFocusUrl('focus://clear'), { action: 'clear' });
+  assert.deepEqual(parseFocusUrl('focus://refresh'), { action: 'refresh' });
   assert.deepEqual(parseFocusUrl('focus://set?ids=3,1,2'), {
     action: 'set',
     ids: ['3', '1', '2'],
