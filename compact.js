@@ -25,18 +25,31 @@
           // current task has not started, so it counts at its full length.
           currentSeconds: inOvertime ? 0 : isOnBreak ? undefined : timerSeconds
         }) : null;
-    const label = progress ? progress.text : '';
+    const now = Date.now();
+    const done = progress && typeof FocusWorkspaceCore.formatSessionDone === 'function'
+      ? FocusWorkspaceCore.formatSessionDone(now + progress.remainingSeconds * 1000, now)
+      : '';
+    // Visible line uses the finish clock; the remaining duration stays on hover.
+    const label = progress ? [progress.position, progress.left, done, progress.text].join(' · ') : '';
     if (sessionMeta.dataset.label === label) return;
     sessionMeta.dataset.label = label;
     sessionMeta.replaceChildren();
     if (!progress) { sessionMeta.hidden = true; sessionMeta.title = ''; return; }
     sessionMeta.hidden = false;
-    sessionMeta.title = label;
-    sessionMeta.append(progress.position, ' · ');
+    sessionMeta.title = progress.text;
+    const prefix = document.createElement('span');
+    prefix.className = 'compact-session-prefix';
+    prefix.append(progress.position, ' · ');
     const left = document.createElement('strong');
     left.textContent = progress.left;
-    sessionMeta.append(left);
-    if (progress.time) sessionMeta.append(' · ', progress.time);
+    prefix.append(left);
+    sessionMeta.append(prefix);
+    if (done) {
+      const eta = document.createElement('span');
+      eta.className = 'compact-session-eta';
+      eta.textContent = done;
+      sessionMeta.append(' · ', eta);
+    }
   }
   const menu = document.createElement('button');
   menu.id = 'compactMenu'; menu.className = 'compact-btn'; menu.textContent = '•••';
@@ -153,4 +166,8 @@
     refreshCompactControls();
   };
   refreshCompactControls();
+  // Paused and ready timers do not tick, so the finish clock would otherwise
+  // sit still. Re-read it every second; a running timer already refreshes
+  // the bar, and the label check skips work when the minute has not changed.
+  setInterval(() => { if (!sessionMeta.hidden) renderSessionMeta(); }, 1000);
 })();

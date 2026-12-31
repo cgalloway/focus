@@ -6,6 +6,7 @@ const {
   projectQueue,
   todoistMinutes,
   sessionProgress,
+  formatSessionDone,
   pickTaskByQuery,
   resolveInsertIndex,
   resolveMoveIndex,
@@ -92,6 +93,42 @@ test('sessionProgress hides for an empty queue, one task, or a bad index', () =>
   assert.equal(sessionProgress([task('a', 10), task('b', 10)], 2), null);
   assert.equal(sessionProgress([task('a', 10), task('b', 10)], -1), null);
   assert.equal(sessionProgress(null, 0), null);
+});
+
+test('sessionProgress remainingSeconds matches the same total used for the duration label', () => {
+  const tasks = [
+    task('passed', 10),
+    task('current', 25),
+    task('next', 40),
+    { id: 'unknown', content: 'unknown' },
+    task('last', 32)
+  ];
+  // Full current length when no live seconds are given: 25+40+10+32 = 107m.
+  assert.equal(sessionProgress(tasks, 1).remainingSeconds, 107 * 60);
+  assert.equal(sessionProgress(tasks, 1).minutes, 107);
+  // Live seconds stay exact; the duration label still rounds the current task up.
+  assert.equal(sessionProgress(tasks, 1, { currentSeconds: 15 * 60 }).remainingSeconds, 97 * 60);
+  assert.equal(sessionProgress(tasks, 1, { currentSeconds: 14 * 60 + 1 }).remainingSeconds, 14 * 60 + 1 + 82 * 60);
+  assert.equal(sessionProgress(tasks, 1, { currentSeconds: 14 * 60 + 1 }).time, '~1h 37m');
+  assert.equal(sessionProgress(tasks, 1, { currentSeconds: 0 }).remainingSeconds, 82 * 60);
+  assert.equal(sessionProgress(tasks, 4, { currentSeconds: 90 }).remainingSeconds, 90);
+});
+
+test('formatSessionDone uses a 12-hour local clock and labels a later day', () => {
+  const afternoon = new Date(2026, 11, 31, 16, 51, 0).getTime();
+  assert.equal(formatSessionDone(new Date(2026, 11, 31, 18, 19, 0).getTime(), afternoon), 'Done ~6:19 PM');
+  assert.equal(formatSessionDone(new Date(2026, 11, 31, 0, 5, 0).getTime(), afternoon), 'Done ~12:05 AM');
+  assert.equal(formatSessionDone(new Date(2026, 11, 31, 12, 0, 0).getTime(), afternoon), 'Done ~12:00 PM');
+  assert.equal(formatSessionDone(new Date(2026, 11, 31, 9, 7, 0).getTime(), afternoon), 'Done ~9:07 AM');
+  // Dec 31 2026 is Thursday; Jan 1 2027 is Friday.
+  const late = new Date(2026, 11, 31, 23, 50, 0).getTime();
+  assert.equal(formatSessionDone(new Date(2027, 0, 1, 1, 5, 0).getTime(), late), 'Done ~Fri 1:05 AM');
+  // A paused timer keeps the same remaining seconds, so the clock moves later.
+  const remainingMs = 88 * 60 * 1000;
+  assert.equal(formatSessionDone(afternoon + remainingMs, afternoon), 'Done ~6:19 PM');
+  assert.equal(formatSessionDone(afternoon + 60 * 1000 + remainingMs, afternoon + 60 * 1000), 'Done ~6:20 PM');
+  // A running timer burns remaining seconds as the clock advances, so the finish stays put.
+  assert.equal(formatSessionDone(afternoon + 5 * 1000 + remainingMs - 5 * 1000, afternoon + 5 * 1000), 'Done ~6:19 PM');
 });
 
 test('pickTaskByQuery prefers today or overdue and reports ambiguous matches',()=>{

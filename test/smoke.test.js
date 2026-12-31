@@ -539,9 +539,17 @@ const base = {
       });
       await page.setViewportSize({ width: 960, height: 80 });
       await page.evaluate(() => { if (!document.body.classList.contains('compact-mode')) toggleCompactMode(); });
+      const expectedDone = () => page.evaluate(() => {
+        const progress = FocusWorkspaceCore.sessionProgress(tasks, currentIndex, {
+          goals: taskGoals,
+          currentSeconds: inOvertime ? 0 : isOnBreak ? undefined : timerSeconds
+        });
+        const now = Date.now();
+        return progress ? FocusWorkspaceCore.formatSessionDone(now + progress.remainingSeconds * 1000, now) : '';
+      });
       await page.waitForFunction(() => {
         const meta = document.getElementById('compactSessionMeta');
-        return meta && !meta.hidden && meta.textContent === 'Task 1 of 5 · 4 left · ~1h 30m';
+        return meta && !meta.hidden && /^Task 1 of 5 · 4 left · Done ~/.test(meta.textContent);
       });
       const readLine = () => page.evaluate(() => {
         const meta = document.getElementById('compactSessionMeta');
@@ -551,12 +559,19 @@ const base = {
         const barRect = document.querySelector('.compact-bar').getBoundingClientRect();
         const complete = document.getElementById('compactComplete').getBoundingClientRect();
         const strong = meta.querySelector('strong');
+        const eta = meta.querySelector('.compact-session-eta');
+        const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
         return {
           text: meta.hidden ? '' : meta.textContent,
           hidden: meta.hidden,
           title: compactTask.textContent,
+          tooltip: meta.title,
           strong: strong ? strong.textContent : '',
           weight: strong ? getComputedStyle(strong).fontWeight : '',
+          eta: eta ? eta.textContent : '',
+          etaWeight: eta ? getComputedStyle(eta).fontWeight : '',
+          etaColor: eta ? getComputedStyle(eta).color : '',
+          accent,
           metaColor: getComputedStyle(meta).color,
           statusColor: getComputedStyle(status).color,
           metaSize: getComputedStyle(meta).fontSize,
@@ -568,6 +583,7 @@ const base = {
           taskAfterControls: taskRect.left >= complete.right - 1,
           taskNotTruncated: compactTask.scrollWidth <= compactTask.clientWidth + 1,
           metaNotTruncated: meta.hidden || meta.scrollWidth <= meta.clientWidth + 1,
+          etaVisible: meta.hidden || !eta || (eta.getBoundingClientRect().right <= metaRect.right + 1 && eta.getBoundingClientRect().width > 0),
           buttons: ['compactPlayPause', 'compactPrev', 'compactNext', 'compactSkip', 'compactComplete'].map(id => {
             const rect = document.getElementById(id).getBoundingClientRect();
             return { id, width: rect.width, height: rect.height };
@@ -575,11 +591,21 @@ const base = {
           timerOnly: getComputedStyle(document.querySelector('.compact-task-group')).display
         };
       });
-      const opened = await readLine();
-      assert.strictEqual(opened.text, 'Task 1 of 5 · 4 left · ~1h 30m');
+      const assertSessionLine = async (position, left, remaining) => {
+        const line = await readLine();
+        const done = await expectedDone();
+        assert.strictEqual(line.text, `${position} · ${left} · ${done}`);
+        assert.strictEqual(line.tooltip, `${position} · ${left} · ${remaining}`);
+        assert.strictEqual(line.eta, done);
+        assert.match(done, /^Done ~(?:[A-Z][a-z]{2} )?\d{1,2}:\d{2} [AP]M$/);
+        return line;
+      };
+      const opened = await assertSessionLine('Task 1 of 5', '4 left', '~1h 30m');
       assert.strictEqual(opened.strong, '4 left');
       assert.strictEqual(opened.title, 'Whitney Pele · CS2');
       assert.ok(Number(opened.weight) >= 600, 'remaining count is bolder, got ' + opened.weight);
+      assert.ok(Number(opened.etaWeight) >= 600, 'finish clock is bolder, got ' + opened.etaWeight);
+      assert.notStrictEqual(opened.etaColor, opened.metaColor, 'finish clock uses the accent color');
       assert.strictEqual(opened.metaColor, opened.statusColor);
       assert.strictEqual(opened.metaSize, opened.statusSize);
       assert.strictEqual(opened.metaSize, '10px');
@@ -591,44 +617,59 @@ const base = {
       assert.strictEqual(opened.taskAfterControls, true, 'title should stay to the right of the controls');
       assert.strictEqual(opened.taskNotTruncated, true, 'task name should not be truncated');
       assert.strictEqual(opened.metaNotTruncated, true, 'session line should not be truncated');
+      assert.strictEqual(opened.etaVisible, true, 'finish clock should stay fully visible');
       for (const button of opened.buttons) {
         assert.ok(button.width >= 32 && button.height >= 32, button.id + ' keeps its hit target');
       }
       await page.evaluate(() => document.body.classList.add('compact-timer-only'));
       assert.strictEqual(await page.evaluate(() => getComputedStyle(document.querySelector('.compact-task-group')).display), 'none');
       await page.evaluate(() => document.body.classList.remove('compact-timer-only'));
-      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 30m');
+      await assertSessionLine('Task 1 of 5', '4 left', '~1h 30m');
 
       // The current task counts by what is left on its timer, live.
       await page.evaluate(() => { timerSeconds = 61; updateCompactBar(); });
-      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 24m');
+      await assertSessionLine('Task 1 of 5', '4 left', '~1h 24m');
       await page.evaluate(() => { timerSeconds = initialTimerSeconds; updateCompactBar(); });
 
+      // Paused: the same remaining time finishes later as the clock moves on.
+      const pausedShift = await page.evaluate(() => {
+        const realNow = Date.now;
+        const start = realNow();
+        Date.now = () => start;
+        updateCompactBar();
+        const before = document.querySelector('.compact-session-eta').textContent;
+        Date.now = () => start + 2 * 60 * 1000;
+        updateCompactBar();
+        const after = document.querySelector('.compact-session-eta').textContent;
+        Date.now = realNow;
+        updateCompactBar();
+        return { before, after };
+      });
+      assert.notStrictEqual(pausedShift.after, pausedShift.before, 'paused finish clock should drift later');
+
       await page.click('#compactNext');
-      assert.strictEqual((await readLine()).text, 'Task 2 of 5 · 3 left · ~1h 22m');
+      await assertSessionLine('Task 2 of 5', '3 left', '~1h 22m');
       await page.click('#compactPrev');
-      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 30m');
+      await assertSessionLine('Task 1 of 5', '4 left', '~1h 30m');
       await page.click('#compactPrev');
-      const wrapped = await readLine();
-      assert.strictEqual(wrapped.text, 'Task 5 of 5 · 0 left · ~10m');
+      const wrapped = await assertSessionLine('Task 5 of 5', '0 left', '~10m');
       assert.strictEqual(wrapped.strong, '0 left');
       assert.strictEqual(wrapped.title, 'No duration');
       await page.click('#compactNext');
 
       await page.evaluate(() => window.focusHandleDeepLink({ action: 'add', ids: ['extra'] }));
       assert.deepStrictEqual(await page.evaluate(() => tasks.map(task => String(task.id))), ['a', 'b', 'c', 'd', 'e', 'extra']);
-      const afterAdd = await readLine();
-      assert.strictEqual(afterAdd.text, 'Task 1 of 6 · 5 left · ~1h 35m');
+      const afterAdd = await assertSessionLine('Task 1 of 6', '5 left', '~1h 35m');
       assert.strictEqual(afterAdd.title, 'Whitney Pele · CS2');
       // A Focus duration replaces the ten-minute fallback, as on the timer.
       await page.evaluate(() => {
         taskGoals.e = { minutes: 25, enabled: true, ts: Date.now() };
         updateCompactBar();
       });
-      assert.strictEqual((await readLine()).text, 'Task 1 of 6 · 5 left · ~1h 50m');
+      await assertSessionLine('Task 1 of 6', '5 left', '~1h 50m');
 
       await page.click('#compactSkip');
-      assert.strictEqual((await readLine()).text, 'Task 1 of 5 · 4 left · ~1h 42m');
+      await assertSessionLine('Task 1 of 5', '4 left', '~1h 42m');
       await page.evaluate(() => { while (tasks.length > 1) compactSkip.click(); });
       const single = await readLine();
       assert.strictEqual(single.hidden, true);
