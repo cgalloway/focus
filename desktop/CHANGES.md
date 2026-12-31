@@ -1,3 +1,9 @@
+## 3.2.2 — Add tasks mid-session without a restart
+
+- `/add` and `/set` refresh Todoist when an id or name is missing from the cache, so a task created after launch can join the session on the first try.
+- `/refresh` and `focus://refresh` pull the latest catalog without changing the session, current task, or running timer.
+- Adding a task no longer pauses or re-arms the current countdown. The Add Todoist tasks picker refreshes when it opens.
+
 ## 3.2.1 — Faster pause sync from other devices
 
 - While a countdown is on screen, Focus checks Live Sync about every 2 seconds and re-reads shortly if a live notice still shows the previous revision, so a pause from the phone is not stuck behind the idle 30 second poll.

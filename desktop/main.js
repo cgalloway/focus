@@ -85,7 +85,8 @@ function startAutomationServer() {
     clearSession: () => pageCall(`window.focusClearSession ? window.focusClearSession() : ({ cleared: false, ...(${emptySession}) })`),
     setSession: ids => pageCall(`window.focusSetSession ? window.focusSetSession(${JSON.stringify(ids)}) : ({ added: [], skipped: [], ...(${emptySession}) })`),
     reorderSession: ids => pageCall(`window.focusReorderSession ? window.focusReorderSession(${JSON.stringify(ids)}) : ({ moved: [], skipped: [], ...(${emptySession}) })`),
-    sessionSnapshot: () => pageCall(`window.focusSessionSnapshot ? window.focusSessionSnapshot() : (${emptySession})`)
+    sessionSnapshot: () => pageCall(`window.focusSessionSnapshot ? window.focusSessionSnapshot() : (${emptySession})`),
+    refreshTasks: () => pageCall(`window.focusRefreshTasks ? window.focusRefreshTasks({ full: true }) : ({ refreshed: false, taskCount: 0 })`)
   });
   automation.listen(server).then(info => {
     try {

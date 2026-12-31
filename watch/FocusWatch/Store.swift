@@ -516,9 +516,14 @@ final class TimerAlerts: ObservableObject {
     private var draining = false
     private var retryAfter = Date.distantPast
     @Published private(set) var scheduled: Date?
+    @Published private(set) var warningScheduled: Date?
     @Published private(set) var message = ""
 
     init(identifier: String) { self.identifier = identifier }
+
+    private var identifiers: [String] {
+        [identifier, identifier + ".warning", identifier + ".deadline"]
+    }
 
     // Serialize notification writes. If a pause or extension arrives while
     // authorization or add() is suspended, reconcile again before returning.
@@ -531,11 +536,13 @@ final class TimerAlerts: ObservableObject {
         defer { draining = false }
         while true {
             let target = desired
-            center.removePendingNotificationRequests(withIdentifiers: [identifier])
+            center.removePendingNotificationRequests(withIdentifiers: identifiers)
             scheduled = nil
+            warningScheduled = nil
             message = ""
-            guard case let .schedule(deadline) = target else { return }
+            guard case let .schedule(deadline, warning) = target else { return }
             do {
+                // Ask only when a timer actually needs an alert, not at launch.
                 let allowed = try await center.requestAuthorization(options: [.alert, .sound])
                 guard target == desired else { continue }
                 guard allowed else {
@@ -543,16 +550,17 @@ final class TimerAlerts: ObservableObject {
                     message = "Allow notifications in Settings."
                     return
                 }
-                let remaining = deadline.timeIntervalSinceNow
-                guard remaining > 0 else { return }
-                let content = UNMutableNotificationContent()
-                content.title = "Time’s up"
-                content.body = "Your Focus timer has ended."
-                content.sound = .default
-                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, remaining), repeats: false)
-                try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+                if let warning {
+                    try await schedule(id: identifier + ".warning", at: warning,
+                                       title: "Five minutes left",
+                                       body: "Your Focus timer has five minutes left.")
+                }
+                try await schedule(id: identifier + ".deadline", at: deadline,
+                                   title: "Time’s up",
+                                   body: "Your Focus timer has ended.")
                 guard target == desired else { continue }
                 scheduled = deadline
+                warningScheduled = warning
             } catch {
                 guard target == desired else { continue }
                 retryAfter = Date().addingTimeInterval(15)
@@ -561,6 +569,22 @@ final class TimerAlerts: ObservableObject {
             return
         }
     }
+
+    private func schedule(id: String, at date: Date, title: String, body: String) async throws {
+        let remaining = date.timeIntervalSinceNow
+        guard remaining > 0 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, remaining), repeats: false)
+        try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+}
+
+@MainActor
+enum FocusAlertCenter {
+    static let watch = TimerAlerts(identifier: "focus-watch-deadline")
 }
 #endif
 

@@ -50,8 +50,14 @@ timer is never started and Todoist tasks are never completed.
 - `/add?ids=a,b,c` appends those Todoist ids (order preserved; already-queued
   ids are skipped). Optional position: `at=top`, `at=3` (0-based),
   `before=<taskId>`, or `after=<taskId>` — the ids stay together as a block.
+  If an id is missing from the cached catalog, Focus refreshes Todoist and
+  retries before reporting `not found`. The running timer, current task, and
+  session order stay unchanged.
 - `/add?q=<text>|<text>` (or `{"q":[…]}`) matches open tasks by content the
   same way as before; today/overdue wins when unique, ties go to `ambiguous`.
+  A name that is not in the cache also refreshes Todoist before `notFound`.
+- `/refresh` pulls the latest Todoist catalog without changing the session,
+  current task, or timer. The Add Todoist tasks picker also refreshes on open.
 - `/move?ids=a,b&to=top|bottom|<index>` (also `before`, `after`, `up=<n>`,
   `down=<n>`) moves ids already in the session as one block.
 - `/remove?ids=…` drops tasks from the session only.
@@ -60,7 +66,7 @@ timer is never started and Todoist tasks are never completed.
 - `/reorder?ids=…` remains available for reordering existing session ids.
 
 Matching deep links: `focus://add`, `focus://move`, `focus://remove`,
-`focus://clear`, and `focus://set` with the same parameters. They do **not**
+`focus://clear`, `focus://set`, and `focus://refresh` with the same parameters. They do **not**
 touch the clipboard. `focus://session` still copies the session JSON to the
 clipboard. If 47321 is taken, Focus writes the bound URL to `automation.json`
 in its user-data folder. The day-rollover **Load today** / **Keep as is**

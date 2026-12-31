@@ -1,6 +1,6 @@
 /* Parse the focus:// deep-link scheme used by automation.
  * focus://session copies the current session to the clipboard.
- * focus://add|move|remove|clear|set mutate the session and never touch the clipboard.
+ * focus://add|move|remove|clear|set|refresh mutate or refresh the session and never touch the clipboard.
  */
 function parseIds(value) {
   if (Array.isArray(value)) return value.map(id => String(id).trim()).filter(Boolean);
@@ -33,6 +33,7 @@ function parseFocusUrl(raw) {
     const action = (url.hostname || url.pathname.replace(/^\/+/, '').split('/')[0] || '').toLowerCase();
     if (action === 'session') return { action: 'session' };
     if (action === 'clear') return { action: 'clear' };
+    if (action === 'refresh') return { action: 'refresh' };
     if (!['add', 'move', 'remove', 'set'].includes(action)) return null;
     const ids = parseIds(url.searchParams.get('ids'));
     const position = parsePosition(url.searchParams);

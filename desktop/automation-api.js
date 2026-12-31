@@ -1,10 +1,16 @@
 /* Loopback automation API for Focus.
  * GET  /session                      -> { tasks: [{ id, content, minutes }], totalMinutes }
- * GET|POST /add                      -> append/insert by ids or q= (name match)
+ * GET|POST /add                      -> append/insert by ids or q= (name match).
+ *                                       Unknown ids or names refresh Todoist first
+ *                                       so a task created after launch can be added
+ *                                       without restarting Focus or the timer.
+ * GET|POST /refresh                  -> pull the latest Todoist catalog; session,
+ *                                       current task, and timer stay unchanged
  * GET|POST /move                     -> move a block already in the session
  * GET|POST /remove                   -> drop ids from the session only
  * GET|POST /clear                    -> empty the session
  * GET|POST /set                      -> replace the session with these ids
+ *                                       (unknown ids refresh Todoist first)
  * GET|POST /reorder                  -> reorder existing session ids (legacy)
  * Only 127.0.0.1 is accepted. The default port is 47321.
  */
@@ -104,7 +110,8 @@ async function handleAutomationRequest(req, res, handlers) {
     clearSession,
     setSession,
     reorderSession,
-    sessionSnapshot
+    sessionSnapshot,
+    refreshTasks
   } = handlers;
   if (!isLoopback(req.socket.remoteAddress)) {
     send(res, 403, { error: 'This endpoint only accepts loopback connections.' });
@@ -118,6 +125,21 @@ async function handleAutomationRequest(req, res, handlers) {
   try {
     if (req.method === 'GET' && path === '/session') {
       send(res, 200, withTotals(await sessionSnapshot()));
+      return;
+    }
+    if (allowWrite && path === '/refresh') {
+      if (typeof refreshTasks !== 'function') throw new Error('Refresh is unavailable.');
+      await requestParams(req, url);
+      const result = await refreshTasks();
+      const session = withTotals(await sessionSnapshot());
+      const refreshed = result === true || (result && result.refreshed !== false);
+      const payload = {
+        refreshed,
+        tasks: session.tasks,
+        totalMinutes: session.totalMinutes
+      };
+      if (result && Number.isFinite(result.taskCount)) payload.taskCount = result.taskCount;
+      send(res, 200, payload);
       return;
     }
     if (allowWrite && path === '/add') {

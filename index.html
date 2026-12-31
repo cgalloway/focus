@@ -806,7 +806,7 @@
                 <!-- Bumped with every release, in lockstep with sw.js's
                      CACHE_VERSION, so this always names the build actually
                      running on this device. -->
-                <div class="app-version">Focus 3.2.1 · Your space for meaningful work</div>
+                <div class="app-version">Focus 3.2.2 · Your space for meaningful work</div>
                 <div class="app-update" id="appUpdate" hidden>
                     <span id="appUpdateStatus" role="status"></span>
                     <button type="button" class="session-action-btn" id="checkUpdateBtn">Check for updates</button>
@@ -2206,7 +2206,10 @@
         // Keep changes pending even if another caller (e.g. Settings) fetched them.
         let taskRevision = 0, renderedTaskRevision = -1;
         async function refreshTaskData(opts) {
-            if (!apiToken || document.visibilityState !== 'visible') return;
+            // Automation and the picker pass allowHidden so a backgrounded Mac
+            // window can still pick up a task created after launch.
+            if (!apiToken) return;
+            if (!(opts && opts.allowHidden) && document.visibilityState !== 'visible') return;
             if (!await syncNow(opts)) return;
             if (renderedTaskRevision !== taskRevision || localDateKey() !== _statsDay) {
                 const hadSession = tasks.length > 0;
@@ -2232,9 +2235,14 @@
         // One cadence: device state every 15s, task data at most every 45s.
         // Recent foreground refreshes count toward the task deadline too.
         setInterval(() => {
-            if (!apiToken || document.visibilityState !== 'visible') return;
-            if (_syncReady) FocusSync.sync();
-            if (Date.now() - taskSyncStatus.attemptedAt >= 45000) refreshTaskData();
+            if (!apiToken) return;
+            const visible = document.visibilityState === 'visible';
+            if (visible && _syncReady) FocusSync.sync();
+            // Keep the Todoist catalog current even when the window is hidden so
+            // /add can see a task created after launch without a relaunch.
+            if (Date.now() - taskSyncStatus.attemptedAt >= 45000) {
+                refreshTaskData(visible ? undefined : { allowHidden: true });
+            }
         }, 15000);
 
         // ---- Sync at the moments that matter on a phone --------------------

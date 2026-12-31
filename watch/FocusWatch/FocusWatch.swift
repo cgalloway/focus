@@ -15,8 +15,8 @@ struct WristView: View {
     @ObservedObject private var bridge = FocusBridge.shared
     #endif
     @Environment(\.scenePhase) private var phase
-    @AppStorage("wristAlerts") private var wristAlerts = false
-    @StateObject private var alerts = TimerAlerts(identifier: "focus-watch-deadline")
+    @AppStorage("wristAlerts") private var wristAlerts = true
+    @ObservedObject private var alerts = FocusAlertCenter.watch
     @AppStorage("faceDetails") private var faceDetails = false
     @State private var faceError = false
     @State private var facePending = false
@@ -164,8 +164,8 @@ struct WristView: View {
                     NavigationLink("Recent History") {
                         WristHistory(store: store)
                     }
-                    Toggle("Timer alert", isOn: $wristAlerts)
-                    Text(alerts.message.isEmpty ? "Uses the last timer seen on this watch." : alerts.message).font(.caption2)
+                    Toggle("Timer alerts", isOn: $wristAlerts)
+                    Text(alerts.message.isEmpty ? "Buzzes five minutes before the end, and again when time is up. Allow notifications the first time Focus asks." : alerts.message).font(.caption2)
                     NavigationLink(store.hasToken ? "Update Todoist" : "Connect Todoist") {
                         TodoistConnection(store: store) { settings = false }
                     }

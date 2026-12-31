@@ -1,6 +1,6 @@
 # Focus for iPhone
 
-Focus 4.0 is the native iPhone app. It replaces the Focus Live companion for daily use and talks to the same Live Sync session as Focus 3.2 on Mac and the Apple Watch app. The web app stays available. Bundle identifier `com.carlgalloway.focus.live` is unchanged, so an installed Focus Live build updates in place and keeps its Keychain sign-in.
+Focus 4.0.1 is the native iPhone app. It replaces the Focus Live companion for daily use and talks to the same Live Sync session as Focus 3.2 on Mac and the Apple Watch app. The web app stays available. Bundle identifier `com.carlgalloway.focus.live` is unchanged, so an installed Focus Live build updates in place and keeps its Keychain sign-in.
 
 Requires iOS 17+. The Mac app does not need to be open.
 
@@ -13,7 +13,7 @@ Four tabs: Focus, Tasks, History, and Settings.
 - Tasks can add Todoist tasks by Today & overdue, Today, Overdue, Tomorrow, or All tasks, search, add today’s tasks, add the Weekly Planner filter, and add a Focus-only task. The current task can be changed from the session list. Swipe to remove and Edit to reorder.
 - When the saved session day is earlier than today, Focus asks whether to load today’s tasks or keep the current session.
 - History keeps completions on this phone and imports recent Live Sync receipts. Today and the last 7 days are minute totals.
-- Settings holds Live Sync, the Todoist token, Pomodoro breaks, auto-start, sound, haptics, Lock Screen display, deadline alerts, and appearance.
+- Settings holds Live Sync, the Todoist token, Pomodoro breaks, auto-start, sound, haptics, Lock Screen display, timer alerts, and appearance.
 - Live Activities, the Show Focus Timer shortcut, and deadline alerts remain. They do not need a paid Apple Developer capability.
 
 The paired Watch app receives Live Sync credentials from the phone over WatchConnectivity. Live Sync remains the source of truth for the shared session. Watch actions still leave the next timer paused. Auto-start and Pomodoro run on the iPhone after a phone completion.
@@ -35,7 +35,7 @@ iOS Simulator HTTP to the mock needs App Transport Security relaxed on the built
 ## Lock Screen and Shortcuts
 
 - Show on Lock Screen starts a Live Activity for the current deadline. Show automatically while open does the same while Focus is active.
-- Alert when time runs out schedules a local notification. Use one alert source so the phone, Watch, and web app do not all fire.
+- Timer alerts schedule a local notification five minutes before the current task ends, and again when time is up. A task of five minutes or shorter skips the first alert. Pause, stop, or moving to the next task cancels and reschedules. Allow notifications on the iPhone and Apple Watch the first time Focus asks. When the Watch app is installed, the Watch schedules those alerts so they fire even if Focus is not in the foreground. The iPhone does not also schedule them, so the Watch is not notified twice.
 - Shortcuts lists Show Focus Timer. The phrase is “Show my Focus timer” after the display name change. The action still requires the phone to be unlocked when iOS asks.
 
 ## Limits
