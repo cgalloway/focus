@@ -4,6 +4,9 @@
  *                                       Unknown ids or names refresh Todoist first
  *                                       so a task created after launch can be added
  *                                       without restarting Focus or the timer.
+ *                                       title=&minutes= creates a Focus-only task.
+ * GET|POST /add-local                -> create a Focus-only task (title, minutes)
+ *                                       with the same position params as /add.
  * GET|POST /refresh                  -> pull the latest Todoist catalog; session,
  *                                       current task, and timer stay unchanged
  * GET|POST /move                     -> move a block already in the session
@@ -95,7 +98,7 @@ function mutationResult(result, snapshot) {
     tasks: session.tasks,
     totalMinutes: session.totalMinutes
   };
-  for (const key of ['added', 'moved', 'removed', 'skipped', 'notFound', 'ambiguous', 'cleared']) {
+  for (const key of ['added', 'moved', 'removed', 'skipped', 'notFound', 'ambiguous', 'cleared', 'id']) {
     if (result && result[key] !== undefined) payload[key] = result[key];
   }
   return payload;
@@ -105,6 +108,7 @@ async function handleAutomationRequest(req, res, handlers) {
   const {
     addTasks,
     addTasksByQuery,
+    addLocalTask,
     moveTasks,
     removeTasks,
     clearSession,
@@ -142,11 +146,33 @@ async function handleAutomationRequest(req, res, handlers) {
       send(res, 200, payload);
       return;
     }
-    if (allowWrite && path === '/add') {
+    if (allowWrite && (path === '/add' || path === '/add-local')) {
       const params = await requestParams(req, url);
       const ids = parseIds(params.ids);
       const queries = parseQueries(params.q);
       const position = parsePosition(params);
+      const title = String(params.title || '').trim();
+      if (path === '/add-local' || (title && !ids.length && !queries.length)) {
+        if (typeof addLocalTask !== 'function') throw new Error('Focus-only adds are unavailable.');
+        if (!title) {
+          send(res, 400, { error: 'A Focus-only task needs a title.' });
+          return;
+        }
+        if (params.minutes != null && params.minutes !== '') {
+          const minutes = Number(params.minutes);
+          if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 999) {
+            send(res, 400, { error: 'Minutes must be between 1 and 999.' });
+            return;
+          }
+        }
+        const result = await addLocalTask({ title, minutes: params.minutes, position });
+        send(res, 200, mutationResult(result, await sessionSnapshot()));
+        return;
+      }
+      if (path === '/add-local') {
+        send(res, 400, { error: 'A Focus-only task needs a title.' });
+        return;
+      }
       if (ids.length) {
         const result = await addTasks(ids, position);
         send(res, 200, mutationResult(result, await sessionSnapshot()));

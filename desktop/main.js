@@ -80,6 +80,7 @@ function startAutomationServer() {
   const server = automation.createAutomationServer({
     addTasks: (ids, position) => pageCall(`window.focusAddTasksByIds ? window.focusAddTasksByIds(${JSON.stringify(ids)}, ${JSON.stringify(position || {})}) : ({ added: [], skipped: [], ...(${emptySession}) })`),
     addTasksByQuery: (queries, position) => pageCall(`window.focusAddTasksByQuery ? window.focusAddTasksByQuery(${JSON.stringify(queries)}, ${JSON.stringify(position || {})}) : ({ added: [], notFound: ${JSON.stringify(queries)}, ambiguous: [], skipped: [], ...(${emptySession}) })`),
+    addLocalTask: ({ title, minutes, position }) => pageCall(`window.focusAddLocalTask ? window.focusAddLocalTask(${JSON.stringify({ title, minutes, position: position || {} })}) : ({ added: [], skipped: [], ...(${emptySession}) })`),
     moveTasks: (ids, position) => pageCall(`window.focusMoveTasks ? window.focusMoveTasks(${JSON.stringify(ids)}, ${JSON.stringify(position || {})}) : ({ moved: [], skipped: [], ...(${emptySession}) })`),
     removeTasks: ids => pageCall(`window.focusRemoveTasksByIds ? window.focusRemoveTasksByIds(${JSON.stringify(ids)}) : ({ removed: [], skipped: [], ...(${emptySession}) })`),
     clearSession: () => pageCall(`window.focusClearSession ? window.focusClearSession() : ({ cleared: false, ...(${emptySession}) })`),

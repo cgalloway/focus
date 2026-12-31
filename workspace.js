@@ -76,16 +76,20 @@
     <form id="quickTask" class="quick-task">
       <input id="quickTitle" maxlength="240" autocomplete="off" enterkeyhint="done"
         aria-label="Focus-only task title" placeholder="Add a Focus-only task…" required>
+      <input id="quickMinutes" type="number" min="1" max="999" step="1" value="10"
+        aria-label="Focus-only task minutes" title="Minutes">
       <button type="submit" class="ws-button quiet" aria-label="Add to Focus only">Add</button>
     </form>`);
   const quickTitle = $('quickTitle');
+  const quickMinutes = $('quickMinutes');
   $('quickTask').onsubmit = event => {
     event.preventDefault();
     const title = quickTitle.value.trim();
     if (!title || _completing) return;
-    const task = focusOnlyTask('focus:' + crypto.randomUUID(), title);
-    addTaskToSession(task, false);
+    const result = focusAddLocalTask({ title, minutes: quickMinutes.value });
+    if (!result.added.length) return;
     quickTitle.value = '';
+    quickMinutes.value = '10';
     $('queueAnnouncement').textContent = `Added “${title}” to Focus only.`;
     showToast('Added to Focus only');
   };
@@ -412,10 +416,11 @@
   }
   dialog.addEventListener('close', restoreRolloverA11y);
   function focusTaskRow(task) {
+    const localMinutes = task.focusOnly ? core.estimate(task, taskGoals) : core.todoistMinutes(task);
     return {
       id: String(task.id),
       content: String(task.content || ''),
-      minutes: core.todoistMinutes(task)
+      minutes: localMinutes
     };
   }
   function focusSessionSnapshot() {
@@ -428,9 +433,30 @@
   function focusFindTask(id) {
     if (!allTasks.length) allTasks = Object.values(itemsById);
     const key = String(id);
+    const local = tasks.find(item => String(item.id) === key && item.focusOnly);
+    if (local) return local;
     const task = allTasks.find(item => String(item.id) === key) || itemsById[key] || null;
     if (!task || isSyncStoreItem(task)) return null;
     return task;
+  }
+  function focusParseMinutes(value) {
+    if (value == null || value === '') return 10;
+    const minutes = Number(value);
+    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 999) return null;
+    return Math.ceil(minutes);
+  }
+  function focusAddLocalTask({ title, minutes, position } = {}) {
+    const name = String(title || '').trim().slice(0, 240);
+    const mins = focusParseMinutes(minutes);
+    if (!name || mins == null || _completing) {
+      return { added: [], skipped: [{ id: '', reason: !name ? 'not found' : 'invalid minutes' }], ...focusSessionSnapshot() };
+    }
+    const id = 'focus:' + crypto.randomUUID();
+    const task = focusOnlyTask(id, name);
+    taskGoals[id] = { minutes: mins, enabled: true, ts: Date.now() };
+    if (typeof saveGoals === 'function') saveGoals();
+    focusInsertBlock([task], position || {});
+    return { added: [id], id, ...focusSessionSnapshot() };
   }
   function focusCatalogHasQuery(query) {
     const today = typeof localDateKey === 'function' ? localDateKey() : '';
@@ -452,7 +478,7 @@
     const missing = () => {
       const idMiss = (Array.isArray(ids) ? ids : []).some(id => {
         const key = String(id || '').trim();
-        return key && !focusFindTask(key);
+        return key && !key.startsWith('focus:') && !focusFindTask(key);
       });
       const queryMiss = (Array.isArray(queries) ? queries : []).some(query => {
         const q = String(query || '').trim();
@@ -680,6 +706,9 @@
   }
   async function focusHandleDeepLink(payload) {
     if (!payload || !payload.action) return;
+    if (payload.action === 'add-local' || (payload.action === 'add' && payload.title && !payload.ids?.length && !payload.q?.length)) {
+      return focusAddLocalTask({ title: payload.title, minutes: payload.minutes, position: payload.position || {} });
+    }
     if (payload.action === 'add') {
       if (payload.ids?.length) return focusAddTasksByIds(payload.ids, payload.position || {});
       if (payload.q?.length) return focusAddTasksByQuery(payload.q, payload.position || {});
@@ -693,6 +722,7 @@
   }
   window.focusAddTasksByIds = focusAddTasksByIds;
   window.focusAddTasksByQuery = focusAddTasksByQuery;
+  window.focusAddLocalTask = focusAddLocalTask;
   window.focusMoveTasks = focusMoveTasks;
   window.focusRemoveTasksByIds = focusRemoveTasksByIds;
   window.focusClearSession = focusClearSession;
