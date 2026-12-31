@@ -15,8 +15,12 @@
 /* Match the timer's line box while the session line is showing, so the two
    secondary labels sit on the same row. A lone title keeps its own line height. */
 .compact-mode .compact-task-group:not(:has(.compact-session-meta[hidden])) .compact-task {line-height:calc(24px * 1.15);}
-.compact-session-meta {margin:0;font-size:10px;line-height:14px;letter-spacing:.03em;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+.compact-session-meta {margin:0;font-size:10px;line-height:14px;letter-spacing:.03em;color:var(--text-secondary);white-space:nowrap;overflow:hidden;max-width:100%;display:flex;align-items:baseline;min-width:0;}
+.compact-session-meta[hidden] {display:none;}
 .compact-session-meta strong {font-weight:600;color:inherit;}
+/* Truncate the queue counts first so the finish clock stays fully visible. */
+.compact-session-prefix {min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.compact-session-eta {flex:0 0 auto;color:var(--accent);font-weight:600;}
 .compact-mode.compact-timer-only:not(.compact-empty) .compact-task-group {display:none;}
 .compact-mode .compact-ring,.compact-mode #compactExpand {display:none;}
 .compact-mode .compact-nav {display:flex;flex-shrink:0;gap:4px;opacity:1;}

@@ -61,7 +61,9 @@
   // during overtime), plus each later task at the length its timer would
   // start at (Focus duration, then Todoist duration, then ten minutes — see
   // estimate). With no currentSeconds the current task counts at its full
-  // length. Returns null, or { position, left, time, text }.
+  // length. remainingSeconds is that same total kept in seconds so a finish
+  // clock can be added to the current time. Returns null, or
+  // { position, left, time, text, minutes, remainingSeconds }.
   function sessionProgress(tasks, currentIndex, { goals = {}, currentSeconds } = {}) {
     const list = Array.isArray(tasks) ? tasks : [];
     if (list.length < 2) return null;
@@ -70,11 +72,31 @@
     const position = `Task ${index + 1} of ${list.length}`;
     const left = `${list.length - index - 1} left`;
     const secs = Number(currentSeconds);
-    let minutes = Number.isFinite(secs) ? Math.ceil(Math.max(0, secs) / 60)
+    const currentMinutes = Number.isFinite(secs) ? Math.ceil(Math.max(0, secs) / 60)
       : estimate(list[index] || {}, goals || {});
-    for (let i = index + 1; i < list.length; i++) minutes += estimate(list[i] || {}, goals || {});
+    let remainingSeconds = Number.isFinite(secs) ? Math.max(0, secs)
+      : currentMinutes * 60;
+    let minutes = currentMinutes;
+    for (let i = index + 1; i < list.length; i++) {
+      const extra = estimate(list[i] || {}, goals || {});
+      minutes += extra;
+      remainingSeconds += extra * 60;
+    }
     const time = `~${formatHoursMinutes(minutes)}`;
-    return { position, left, time, text: [position, left, time].join(' · ') };
+    return { position, left, time, text: [position, left, time].join(' · '), minutes, remainingSeconds };
+  }
+
+  // Mini-bar finish clock: local 12-hour time, no leading zero. A finish on a
+  // later calendar day gets a short weekday, e.g. "Done ~Tue 1:05 AM".
+  function formatSessionDone(finishMs, nowMs = Date.now()) {
+    const finish = new Date(finishMs);
+    const now = new Date(nowMs);
+    if (!Number.isFinite(finish.getTime()) || !Number.isFinite(now.getTime())) return '';
+    const hours = finish.getHours();
+    const clock = `${hours % 12 || 12}:${String(finish.getMinutes()).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
+    if (finish.toDateString() === now.toDateString()) return `Done ~${clock}`;
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return `Done ~${days[finish.getDay()]} ${clock}`;
   }
 
   function dueDateKey(task) {
@@ -249,6 +271,7 @@
     projectQueue,
     todoistMinutes,
     sessionProgress,
+    formatSessionDone,
     pickTaskByQuery,
     plan,
     resolveInsertIndex,
