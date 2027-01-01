@@ -7,5 +7,9 @@
 		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 		<string>$(AppIdentifierPrefix)com.carlgalloway.focus.live.watchkitapp.face</string>
 	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.carlgalloway.focus.live</string>
+	</array>
 </dict>
 </plist>

@@ -7,8 +7,9 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     CURRENT_PROJECT_VERSION: 1
-    MARKETING_VERSION: "4.0.1"
+    MARKETING_VERSION: "4.1.0"
     CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: HR93FD87U6
 targets:
   FocusLive:
     type: application
@@ -73,6 +74,7 @@ targets:
           - Companion.entitlements
           - Info.plist
       - path: ../watch/Face.swift
+      - path: ../watch/Complication.swift
     settings:
       base:
         # Apple + Xcode templates require [iOS bundle ID].watchkitapp.
@@ -107,6 +109,7 @@ targets:
           - Companion.entitlements
           - Info.plist
       - path: ../watch/Face.swift
+      - path: ../watch/Complication.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.carlgalloway.focus.live.watchkitapp.launcher

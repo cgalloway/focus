@@ -190,6 +190,7 @@ struct WristView: View {
         .onChange(of: faceDetails, initial: true) { _, _ in updateFace() }
         .onChange(of: store.title) { _, _ in updateFace() }
         .onChange(of: store.row?.revision) { _, _ in updateFace() }
+        .onChange(of: store.row?.state.timer.end) { _, _ in updateFace() }
         .onChange(of: store.signedIn) { _, signedIn in
             if signedIn { updateFace() } else { clearFace() }
         }
@@ -200,7 +201,7 @@ struct WristView: View {
             guard phase == .active else { return }
             var firstRead = true
             await store.poll {
-                if (firstRead || facePending) && faceDetails { updateFace() }
+                updateFace()
                 firstRead = false
                 await alerts.apply(store.alertPlan(enabled: wristAlerts))
             }
@@ -208,6 +209,7 @@ struct WristView: View {
     }
 
     private func updateFace() {
+        publishComplication()
         guard faceDetails else { return clearFace() }
         // Until the first sync succeeds, the saved snapshot is the best information.
         guard store.signedIn, store.row != nil || store.synced else { return }
@@ -228,6 +230,33 @@ struct WristView: View {
                             end: end, paused: reading.overtime ? "Time’s up" : reading.digits,
                             expires: expiry)
         faceError = !Face.publish(snapshot)
+    }
+
+    private func publishComplication() {
+        guard store.signedIn, let state = store.row?.state, let current = state.current else {
+            FocusComplicationStore.clear()
+            return
+        }
+        let now = Date()
+        let clock = state.timer
+        let reading = TimerReading(clock, at: now)
+        let end = clock.end.map { Date(timeIntervalSince1970: $0 / 1000) }
+        let duration = TimeInterval(max(clock.initial, 1))
+        let remaining = TimeInterval(max(0, clock.seconds(at: now)))
+        let running = end != nil && end! > now && clock.overtime == nil
+        let nextTitle = state.next.map { store.title(for: $0) }
+        let title = clock.rest ? "Break" : (store.title.isEmpty ? store.title(for: current) : store.title)
+        FocusComplicationStore.publish(FocusComplicationState(
+            title: String(title.prefix(100)),
+            nextTitle: nextTitle.map { String($0.prefix(80)) },
+            end: running ? end : nil,
+            start: running ? end!.addingTimeInterval(-duration) : nil,
+            duration: duration,
+            remaining: remaining,
+            paused: !running && clock.overtime == nil,
+            idle: false,
+            overtime: reading.overtime
+        ))
     }
 
     private func clearFace() {

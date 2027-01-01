@@ -2,7 +2,7 @@ name: Focus iPhone
 # Retrigger macOS CI after hosted-runner acquisition failures (retry).
 on:
   pull_request:
-    paths: ['iphone/**', 'watch/FocusWatch/*.swift', '.github/workflows/iphone.yml']
+    paths: ['iphone/**', 'watch/**', '.github/workflows/iphone.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +45,10 @@ jobs:
           # Companion Watch apps must use .watchkitapp and embed under Watch/.
           grep -q 'PRODUCT_BUNDLE_IDENTIFIER = com.carlgalloway.focus.live.watchkitapp;' iphone/FocusLive.xcodeproj/project.pbxproj
           grep -q 'PRODUCT_BUNDLE_IDENTIFIER = com.carlgalloway.focus.live.watchkitapp.launcher;' iphone/FocusLive.xcodeproj/project.pbxproj
+          grep -q 'MARKETING_VERSION = 4.1.0;' iphone/FocusLive.xcodeproj/project.pbxproj
+          grep -q 'group.com.carlgalloway.focus.live' watch/FocusWatch/Companion.entitlements
+          grep -q 'group.com.carlgalloway.focus.live' watch/Launcher/Companion.entitlements
+          test -s watch/Complication.swift
           grep -q 'Embed Watch Content' iphone/FocusLive.xcodeproj/project.pbxproj
           grep -q 'dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";' iphone/FocusLive.xcodeproj/project.pbxproj
           ! grep -q 'destination: plugins' iphone/project.yml
