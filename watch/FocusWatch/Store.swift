@@ -167,6 +167,9 @@ final class Store: ObservableObject {
             message = ""
             fresh = false
             signedIn = false
+            #if os(watchOS)
+            FocusComplicationStore.clear()
+            #endif
             #if canImport(WatchConnectivity) && os(iOS)
             FocusBridge.shared.clearWatchLogin()
             #endif
@@ -285,6 +288,9 @@ final class Store: ObservableObject {
                 taskRead = Date()
                 if title != info.title { title = info.title }
                 if message == FocusError.todoist.rawValue || message == FocusError.missing.rawValue { message = "" }
+                #if os(watchOS)
+                publishComplication()
+                #endif
             } catch {
                 taskRead = Date()
                 if title.isEmpty { title = "Todoist task" }
@@ -313,12 +319,18 @@ final class Store: ObservableObject {
         guard let state = row?.state else {
             synced = true
             message = saved.todoist == nil ? "Connect Todoist to start a session on this phone." : "Start a session"
+            #if os(watchOS)
+            publishComplication()
+            #endif
             return
         }
         account = state.account
         guard let id = state.current else {
             synced = true
             message = "Session complete"
+            #if os(watchOS)
+            publishComplication()
+            #endif
             return
         }
         if id.hasPrefix("focus:") {
@@ -329,6 +341,9 @@ final class Store: ObservableObject {
                 synced = true
                 title = "Todoist task"
                 message = Self.missingToken
+                #if os(watchOS)
+                publishComplication()
+                #endif
                 return
             }
             do {
@@ -349,13 +364,47 @@ final class Store: ObservableObject {
                 message = (error as? FocusError)?.rawValue ?? FocusError.todoist.rawValue
                 synced = true
                 fresh = true
+                #if os(watchOS)
+                publishComplication()
+                #endif
                 return
             }
         }
         message = state.locked(Date()) ? FocusError.pending.rawValue : ""
         synced = true
         fresh = true
+        #if os(watchOS)
+        publishComplication()
+        #endif
     }
+
+    #if os(watchOS)
+    func publishComplication() {
+        guard signedIn, let state = row?.state, let current = state.current else {
+            FocusComplicationStore.clear()
+            return
+        }
+        let now = Date()
+        let clock = state.timer
+        let reading = TimerReading(clock, at: now)
+        let end = clock.end.map { Date(timeIntervalSince1970: $0 / 1000) }
+        let duration = TimeInterval(max(clock.initial, 1))
+        let remaining = TimeInterval(max(0, clock.seconds(at: now)))
+        let running = (end ?? .distantPast) > now && clock.overtime == nil
+        let name = clock.rest ? "Break" : (title.isEmpty ? title(for: current) : title)
+        FocusComplicationStore.publish(FocusComplicationState(
+            title: String(name.prefix(100)),
+            nextTitle: state.next.map { String(title(for: $0).prefix(80)) },
+            end: running ? end : nil,
+            start: running ? end?.addingTimeInterval(-duration) : nil,
+            duration: duration,
+            remaining: remaining,
+            paused: !running && clock.overtime == nil,
+            idle: false,
+            overtime: reading.overtime
+        ))
+    }
+    #endif
 
     var canControl: Bool {
         guard let state = row?.state, state.current != nil, !state.timer.rest,

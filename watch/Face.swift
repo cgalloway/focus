@@ -43,7 +43,7 @@ struct Face: Codable, Equatable {
             if result == errSecItemNotFound { return true }
         }
         guard result == errSecSuccess else { return false }
-        WidgetCenter.shared.reloadTimelines(ofKind: "FocusLauncher")
+        WidgetCenter.shared.reloadAllTimelines()
         return true
     }
     #endif

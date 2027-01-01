@@ -1,6 +1,6 @@
 # Focus for iPhone
 
-Focus 4.0.1 is the native iPhone app. It replaces the Focus Live companion for daily use and talks to the same Live Sync session as Focus 3.2 on Mac and the Apple Watch app. The web app stays available. Bundle identifier `com.carlgalloway.focus.live` is unchanged, so an installed Focus Live build updates in place and keeps its Keychain sign-in.
+Focus 4.1.0 is the native iPhone app. It replaces the Focus Live companion for daily use and talks to the same Live Sync session as Focus 3.2 on Mac and the Apple Watch app. The web app stays available. Bundle identifier `com.carlgalloway.focus.live` is unchanged, so an installed Focus Live build updates in place and keeps its Keychain sign-in.
 
 Requires iOS 17+. The Mac app does not need to be open.
 
